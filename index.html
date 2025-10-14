@@ -30,6 +30,8 @@
         const Sparkles = (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>;
         const Upload = (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>;
         const RefreshCw = (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>;
+        const Mail = (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>;
+        const Send = (props) => <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>;
 
         const MediTrackApp = () => {
           const [activeTab, setActiveTab] = useState('home');
@@ -236,17 +238,13 @@
                   age: parseInt(form.member_age.value),
                   relationship: form.member_relationship.value,
                   avatar: form.member_avatar.value || '👤',
-                  email: form.member_email.value || null
+                  email: form.member_email.value
                 })
               });
               
               const body = await res.json();
               if (res.ok) {
-                let msg = 'Family member added';
-                if (body.confirmation_needed) {
-                  msg += ' - Confirmation email sent';
-                }
-                setMessage(msg);
+                setMessage(body.message || 'Family member added - Confirmation email sent!');
                 setMessageType('success');
                 fetchFamilyMembers(token);
                 setShowAddMember(false);
@@ -254,34 +252,6 @@
                 setTimeout(() => setMessage(null), 5000);
               } else {
                 setMessage(body.error || 'Failed to add');
-                setMessageType('error');
-              }
-            } catch (e) {
-              setMessage('Network error');
-              setMessageType('error');
-            }
-          }
-
-          async function confirmEmail(memberId) {
-            if (!token) return;
-            
-            try {
-              const res = await fetch(`/api/family/members/${memberId}/confirm-email`, {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${token}` }
-              });
-              
-              const body = await res.json();
-              if (res.ok) {
-                setMessage('Email confirmed successfully');
-                setMessageType('success');
-                if (selectedMember && selectedMember.id === memberId) {
-                  fetchMemberDetails(memberId);
-                }
-                fetchFamilyMembers(token);
-                setTimeout(() => setMessage(null), 3000);
-              } else {
-                setMessage(body.error || 'Failed to confirm');
                 setMessageType('error');
               }
             } catch (e) {
@@ -814,7 +784,7 @@
                             <div className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-300 rounded-full" style={{ width: `${scanProgress}%` }}></div>
                           </div>
                           <p className="text-gray-600 mt-4">{scanProgress}% Complete</p>
-                          <p className="text-sm text-gray-500 mt-2">Using Google Vision API</p>
+                          <p className="text-sm text-gray-500 mt-2">Using Gemini AI</p>
                         </div>
                       </div>
                     )}
@@ -1002,6 +972,27 @@
                                 <div className="flex-1">
                                   <div className="font-bold text-xl text-gray-900">{member.name}</div>
                                   <div className="text-sm text-gray-500">{member.age} years • {member.relationship}</div>
+                                  <div className="flex items-center gap-2 mt-1">
+                                    {member.email_confirmed ? (
+                                      <div className="flex items-center gap-1 text-xs text-green-600">
+                                        <CheckCircle className="w-3 h-3" />
+                                        <span>Verified</span>
+                                      </div>
+                                    ) : (
+                                      <div className="flex items-center gap-2">
+                                        <div className="flex items-center gap-1 text-xs text-orange-600">
+                                          <Mail className="w-3 h-3" />
+                                          <span>Pending</span>
+                                        </div>
+                                        <button 
+                                          onClick={(e) => { e.stopPropagation(); resendConfirmation(member.id); }}
+                                          className="text-xs text-blue-600 hover:text-blue-800 underline"
+                                        >
+                                          Resend
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
                               
@@ -1037,16 +1028,21 @@
                               <h3 className="text-2xl font-bold mb-6">Add Family Member</h3>
                               <form onSubmit={addFamilyMember} className="space-y-4">
                                 <div>
-                                  <label className="block text-sm font-medium mb-2">Name</label>
+                                  <label className="block text-sm font-medium mb-2">Name *</label>
                                   <input name="member_name" required className="w-full p-3 border-2 rounded-xl focus:border-purple-500 focus:outline-none" />
                                 </div>
                                 <div>
-                                  <label className="block text-sm font-medium mb-2">Age</label>
+                                  <label className="block text-sm font-medium mb-2">Age *</label>
                                   <input name="member_age" type="number" required className="w-full p-3 border-2 rounded-xl focus:border-purple-500 focus:outline-none" />
                                 </div>
                                 <div>
-                                  <label className="block text-sm font-medium mb-2">Relationship</label>
-                                  <input name="member_relationship" placeholder="e.g. Mother, Father" required className="w-full p-3 border-2 rounded-xl focus:border-purple-500 focus:outline-none" />
+                                  <label className="block text-sm font-medium mb-2">Email *</label>
+                                  <input name="member_email" type="email" required className="w-full p-3 border-2 rounded-xl focus:border-purple-500 focus:outline-none" placeholder="their@email.com" />
+                                  <p className="text-xs text-gray-500 mt-1">They'll receive a confirmation email to approve being added</p>
+                                </div>
+                                <div>
+                                  <label className="block text-sm font-medium mb-2">Relationship *</label>
+                                  <input name="member_relationship" placeholder="e.g. Mother, Father, Child" required className="w-full p-3 border-2 rounded-xl focus:border-purple-500 focus:outline-none" />
                                 </div>
                                 <div>
                                   <label className="block text-sm font-medium mb-2">Avatar (Emoji)</label>
@@ -1121,6 +1117,28 @@
                             <div className="flex-1">
                               <h3 className="text-3xl font-bold">{selectedMember.name}</h3>
                               <p className="text-purple-100">{selectedMember.age} years • {selectedMember.relationship}</p>
+                              <div className="flex items-center gap-2 mt-2">
+                                {selectedMember.email_confirmed ? (
+                                  <div className="flex items-center gap-1 text-sm text-green-200">
+                                    <CheckCircle className="w-4 h-4" />
+                                    <span>Email Verified</span>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center gap-3">
+                                    <div className="flex items-center gap-1 text-sm text-orange-200">
+                                      <Mail className="w-4 h-4" />
+                                      <span>Pending Confirmation</span>
+                                    </div>
+                                    <button 
+                                      onClick={() => resendConfirmation(selectedMember.id)}
+                                      className="text-sm text-white bg-white bg-opacity-20 px-3 py-1 rounded-lg hover:bg-opacity-30 transition-all flex items-center gap-1"
+                                    >
+                                      <Send className="w-3 h-3" />
+                                      Resend Email
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
                             </div>
                             <button onClick={() => removeFamilyMember(selectedMember.id)} className="px-4 py-2 bg-red-500 bg-opacity-80 rounded-lg text-sm font-medium hover:bg-opacity-100">
                               Remove
@@ -1256,10 +1274,11 @@
                         </div>
                         <div>
                           <h3 className="font-bold text-blue-900 mb-2">Privacy & Security</h3>
-                          <p className="text-sm text-blue-800 mb-3">All family member data is encrypted and secure. Only you can access this information.</p>
-                          <button className="text-sm text-blue-600 font-semibold hover:text-blue-800">
-                            Learn more →
-                          </button>
+                          <p className="text-sm text-blue-800 mb-3">All family member data is encrypted and secure. Family members must confirm via email before being added.</p>
+                          <div className="flex items-center gap-2 text-sm text-blue-700">
+                            <Mail className="w-4 h-4" />
+                            <span>Confirmation emails ensure consent</span>
+                          </div>
                         </div>
                       </div>
                     </div>

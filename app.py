@@ -11,6 +11,7 @@ import os
 import json
 from functools import wraps
 import google.generativeai as genai
+import secrets
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'your-secret-key-change-in-production'
@@ -91,8 +92,10 @@ class FamilyMember(db.Model):
     age = db.Column(db.Integer, nullable=False)
     relationship = db.Column(db.String(50), nullable=False)
     avatar = db.Column(db.String(10), default='👤')
-    email = db.Column(db.String(120), nullable=True)
+    email = db.Column(db.String(120), nullable=False)
     email_confirmed = db.Column(db.Boolean, default=False)
+    confirmation_token = db.Column(db.String(100), nullable=True)
+    confirmation_token_expiry = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     active = db.Column(db.Boolean, default=True)
     medications = db.relationship('FamilyMedication', backref='family_member', lazy=True)
@@ -196,6 +199,38 @@ INTERACTION_DATABASE = [
         'description': 'Grapefruit increases drug levels, risk of side effects'
     }
 ]
+
+# ==================== HELPER FUNCTIONS ====================
+
+def generate_confirmation_token():
+    """Generate a secure random token for email confirmation"""
+    return secrets.token_urlsafe(32)
+
+def send_confirmation_email(email, token, member_name, owner_name):
+    """
+    Send confirmation email to family member
+    In production, integrate with SendGrid, AWS SES, or similar service
+    """
+    confirmation_link = f"http://localhost:5000/api/family/confirm/{token}"
+    
+    # For now, just print to console (replace with actual email service)
+    print("\n" + "="*60)
+    print("📧 CONFIRMATION EMAIL")
+    print("="*60)
+    print(f"To: {email}")
+    print(f"Subject: Confirm your addition to {owner_name}'s MediTrack")
+    print("\nBody:")
+    print(f"Hi {member_name},")
+    print(f"\n{owner_name} has added you to their MediTrack family care network.")
+    print(f"This will allow them to help manage your medications.")
+    print(f"\nTo confirm, click this link:")
+    print(f"{confirmation_link}")
+    print(f"\nThis link expires in 48 hours.")
+    print(f"\nIf you did not expect this, you can ignore this email.")
+    print("="*60 + "\n")
+    
+    # TODO: Replace with actual email service in production
+    return True
 
 # ==================== GEMINI AI PILL IDENTIFICATION ====================
 
@@ -636,6 +671,8 @@ def get_family_members(current_user):
             'age': member.age,
             'relationship': member.relationship,
             'avatar': member.avatar,
+            'email': member.email,
+            'email_confirmed': member.email_confirmed,
             'medication_count': med_count,
             'adherence_rate': adherence
         })
@@ -645,28 +682,336 @@ def get_family_members(current_user):
 @app.route('/api/family/members', methods=['POST'])
 @token_required
 def add_family_member(current_user):
-    """Add new family member"""
+    """Add new family member with email confirmation"""
     data = request.get_json()
     
-    if not data or not data.get('name') or not data.get('age'):
-        return jsonify({'error': 'Name and age required'}), 400
+    if not data or not data.get('name') or not data.get('age') or not data.get('email'):
+        return jsonify({'error': 'Name, age, and email are required'}), 400
+    
+    # Validate email format
+    email = data['email'].strip().lower()
+    if not email or '@' not in email:
+        return jsonify({'error': 'Valid email address required'}), 400
+    
+    # Check if email is already used by another family member
+    existing = FamilyMember.query.filter_by(
+        user_id=current_user.id,
+        email=email,
+        active=True
+    ).first()
+    
+    if existing:
+        return jsonify({'error': 'This email is already added to your family'}), 400
     
     try:
+        # Generate confirmation token
+        confirmation_token = generate_confirmation_token()
+        token_expiry = datetime.now(timezone.utc) + timedelta(hours=48)
+        
         member = FamilyMember(
             user_id=current_user.id,
             name=data['name'],
             age=data['age'],
             relationship=data.get('relationship', 'Family'),
-            avatar=data.get('avatar', '👤')
+            avatar=data.get('avatar', '👤'),
+            email=email,
+            email_confirmed=False,
+            confirmation_token=confirmation_token,
+            confirmation_token_expiry=token_expiry
         )
         
         db.session.add(member)
         db.session.commit()
         
+        # Send confirmation email
+        send_confirmation_email(
+            email=email,
+            token=confirmation_token,
+            member_name=data['name'],
+            owner_name=current_user.name
+        )
+        
         return jsonify({
             'id': member.id,
-            'message': 'Family member added successfully'
+            'message': 'Family member added. Confirmation email sent.',
+            'confirmation_needed': True,
+            'email': email
         }), 201
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/family/confirm/<token>', methods=['GET'])
+def confirm_family_member(token):
+    """Confirm family member addition via email link"""
+    try:
+        member = FamilyMember.query.filter_by(confirmation_token=token).first()
+        
+        if not member:
+            return """
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Invalid Link - MediTrack</title>
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <style>
+                    body {
+                        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                        min-height: 100vh;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        margin: 0;
+                        padding: 20px;
+                    }
+                    .card {
+                        background: white;
+                        border-radius: 20px;
+                        padding: 40px;
+                        max-width: 500px;
+                        text-align: center;
+                        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+                    }
+                    .icon {
+                        width: 80px;
+                        height: 80px;
+                        background: #ef4444;
+                        border-radius: 50%;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        margin: 0 auto 20px;
+                        font-size: 40px;
+                    }
+                    h1 { color: #1a202c; margin-bottom: 10px; }
+                    p { color: #718096; line-height: 1.6; }
+                </style>
+            </head>
+            <body>
+                <div class="card">
+                    <div class="icon">✗</div>
+                    <h1>Invalid Confirmation Link</h1>
+                    <p>This confirmation link is invalid or has already been used.</p>
+                    <p style="font-size: 14px; color: #a0aec0; margin-top: 20px;">Please contact the person who added you for a new link.</p>
+                </div>
+            </body>
+            </html>
+            """, 404
+        
+        if member.email_confirmed:
+            return """
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Already Confirmed - MediTrack</title>
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <style>
+                    body {
+                        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                        min-height: 100vh;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        margin: 0;
+                        padding: 20px;
+                    }
+                    .card {
+                        background: white;
+                        border-radius: 20px;
+                        padding: 40px;
+                        max-width: 500px;
+                        text-align: center;
+                        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+                    }
+                    .icon {
+                        width: 80px;
+                        height: 80px;
+                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                        border-radius: 50%;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        margin: 0 auto 20px;
+                        font-size: 40px;
+                    }
+                    h1 { color: #1a202c; margin-bottom: 10px; }
+                    p { color: #718096; line-height: 1.6; }
+                </style>
+            </head>
+            <body>
+                <div class="card">
+                    <div class="icon">✓</div>
+                    <h1>Already Confirmed</h1>
+                    <p>Your email has already been confirmed. You're all set!</p>
+                </div>
+            </body>
+            </html>
+            """, 200
+        
+        # Check if token expired
+        if member.confirmation_token_expiry < datetime.now(timezone.utc):
+            return """
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Link Expired - MediTrack</title>
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <style>
+                    body {
+                        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                        min-height: 100vh;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        margin: 0;
+                        padding: 20px;
+                    }
+                    .card {
+                        background: white;
+                        border-radius: 20px;
+                        padding: 40px;
+                        max-width: 500px;
+                        text-align: center;
+                        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+                    }
+                    .icon {
+                        width: 80px;
+                        height: 80px;
+                        background: #f59e0b;
+                        border-radius: 50%;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        margin: 0 auto 20px;
+                        font-size: 40px;
+                    }
+                    h1 { color: #1a202c; margin-bottom: 10px; }
+                    p { color: #718096; line-height: 1.6; }
+                </style>
+            </head>
+            <body>
+                <div class="card">
+                    <div class="icon">⏱</div>
+                    <h1>Link Expired</h1>
+                    <p>This confirmation link has expired.</p>
+                    <p style="font-size: 14px; color: #a0aec0; margin-top: 20px;">Please ask the person who added you to resend the confirmation email.</p>
+                </div>
+            </body>
+            </html>
+            """, 400
+        
+        # Confirm the email
+        member.email_confirmed = True
+        member.confirmation_token = None
+        member.confirmation_token_expiry = None
+        db.session.commit()
+        
+        # Return success page
+        return f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Email Confirmed - MediTrack</title>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>
+                body {{
+                    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                    min-height: 100vh;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    margin: 0;
+                    padding: 20px;
+                }}
+                .card {{
+                    background: white;
+                    border-radius: 20px;
+                    padding: 40px;
+                    max-width: 500px;
+                    text-align: center;
+                    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+                }}
+                .icon {{
+                    width: 80px;
+                    height: 80px;
+                    background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);
+                    border-radius: 50%;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    margin: 0 auto 20px;
+                    font-size: 40px;
+                }}
+                h1 {{
+                    color: #1a202c;
+                    margin-bottom: 10px;
+                }}
+                p {{
+                    color: #718096;
+                    line-height: 1.6;
+                    margin-bottom: 30px;
+                }}
+                .success {{
+                    color: #48bb78;
+                    font-weight: 600;
+                }}
+            </style>
+        </head>
+        <body>
+            <div class="card">
+                <div class="icon">✓</div>
+                <h1>Email Confirmed!</h1>
+                <p class="success">Your email has been successfully verified.</p>
+                <p>You've been added to the MediTrack family care network. The person who added you can now help manage your medication schedule.</p>
+                <p style="font-size: 14px; color: #a0aec0;">You can close this window now.</p>
+            </div>
+        </body>
+        </html>
+        """
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/family/members/<int:member_id>/resend-confirmation', methods=['POST'])
+@token_required
+def resend_confirmation(current_user, member_id):
+    """Resend confirmation email to family member"""
+    member = FamilyMember.query.filter_by(
+        id=member_id,
+        user_id=current_user.id
+    ).first()
+    
+    if not member:
+        return jsonify({'error': 'Family member not found'}), 404
+    
+    if member.email_confirmed:
+        return jsonify({'error': 'Email already confirmed'}), 400
+    
+    if not member.email:
+        return jsonify({'error': 'No email address on file'}), 400
+    
+    try:
+        # Generate new token
+        confirmation_token = generate_confirmation_token()
+        token_expiry = datetime.now(timezone.utc) + timedelta(hours=48)
+        
+        member.confirmation_token = confirmation_token
+        member.confirmation_token_expiry = token_expiry
+        db.session.commit()
+        
+        # Resend email
+        send_confirmation_email(
+            email=member.email,
+            token=confirmation_token,
+            member_name=member.name,
+            owner_name=current_user.name
+        )
+        
+        return jsonify({'message': 'Confirmation email resent successfully'}), 200
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
@@ -724,6 +1069,8 @@ def get_family_member_details(current_user, member_id):
         'age': member.age,
         'relationship': member.relationship,
         'avatar': member.avatar,
+        'email': member.email,
+        'email_confirmed': member.email_confirmed,
         'medications': meds_list,
         'today_schedule': schedule,
         'adherence_rate': calculate_family_member_adherence(member.id)
