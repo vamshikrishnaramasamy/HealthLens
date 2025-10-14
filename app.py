@@ -12,6 +12,9 @@ import json
 from functools import wraps
 import google.generativeai as genai
 import secrets
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'your-secret-key-change-in-production'
@@ -20,6 +23,13 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 CORS(app)
 db = SQLAlchemy(app)
+
+# Email Configuration
+SMTP_SERVER = os.environ.get('SMTP_SERVER', 'smtp.gmail.com')
+SMTP_PORT = int(os.environ.get('SMTP_PORT', 587))
+SMTP_EMAIL = os.environ.get('SMTP_EMAIL', '')
+SMTP_PASSWORD = os.environ.get('SMTP_PASSWORD', '')
+EMAIL_ENABLED = bool(SMTP_EMAIL and SMTP_PASSWORD)
 
 # Initialize Gemini API
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
@@ -50,9 +60,9 @@ class User(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     medications = db.relationship('Medication', backref='user', lazy=True)
     family_members = db.relationship('FamilyMember', backref='user', lazy=True)
-    
+
     def set_password(self, password):
-        self.password_hash = generate_password_hash(password)
+        self.password_hash = generate_password_hash(password, method='pbkdf2:sha256')
     
     def check_password(self, password):
         return check_password_hash(self.password_hash, password)
@@ -155,49 +165,21 @@ PILL_DATABASE = {
         'side_effects': 'Muscle pain, weakness',
         'warnings': 'Avoid grapefruit juice'
     },
-    'amlodipine_5mg': {
-        'name': 'Amlodipine',
-        'dosage': '5mg',
-        'category': 'Calcium Channel Blocker',
-        'description': 'Blood pressure medication',
-        'imprint': 'NORVASC 5',
-        'color': 'white',
-        'shape': 'round',
-        'side_effects': 'Swelling, dizziness, flushing',
-        'warnings': 'May cause swelling in legs'
-    },
-    'aspirin_81mg': {
-        'name': 'Aspirin',
-        'dosage': '81mg',
-        'category': 'Antiplatelet',
-        'description': 'Blood thinner / pain reliever',
-        'imprint': 'BAYER',
-        'color': 'white',
-        'shape': 'round',
-        'side_effects': 'Stomach upset, bleeding risk',
-        'warnings': 'Take with food'
-    }
 }
 
 INTERACTION_DATABASE = [
     {
         'drug1': 'Lisinopril',
-        'drug2': 'Potassium supplements',
+        'drug2': 'Ibuprofen',
+        'severity': 'moderate',
+        'description': 'NSAIDs may reduce effectiveness of blood pressure medication'
+    },
+    {
+        'drug1': 'Warfarin',
+        'drug2': 'Aspirin',
         'severity': 'major',
-        'description': 'May cause dangerous high potassium levels'
+        'description': 'Increased bleeding risk'
     },
-    {
-        'drug1': 'Metformin',
-        'drug2': 'Alcohol',
-        'severity': 'moderate',
-        'description': 'Increased risk of lactic acidosis'
-    },
-    {
-        'drug1': 'Atorvastatin',
-        'drug2': 'Grapefruit',
-        'severity': 'moderate',
-        'description': 'Grapefruit increases drug levels, risk of side effects'
-    }
 ]
 
 # ==================== HELPER FUNCTIONS ====================
@@ -208,29 +190,138 @@ def generate_confirmation_token():
 
 def send_confirmation_email(email, token, member_name, owner_name):
     """
-    Send confirmation email to family member
-    In production, integrate with SendGrid, AWS SES, or similar service
+    Send confirmation email to family member via SMTP
     """
     confirmation_link = f"http://localhost:5000/api/family/confirm/{token}"
     
-    # For now, just print to console (replace with actual email service)
-    print("\n" + "="*60)
-    print("📧 CONFIRMATION EMAIL")
-    print("="*60)
-    print(f"To: {email}")
-    print(f"Subject: Confirm your addition to {owner_name}'s MediTrack")
-    print("\nBody:")
-    print(f"Hi {member_name},")
-    print(f"\n{owner_name} has added you to their MediTrack family care network.")
-    print(f"This will allow them to help manage your medications.")
-    print(f"\nTo confirm, click this link:")
-    print(f"{confirmation_link}")
-    print(f"\nThis link expires in 48 hours.")
-    print(f"\nIf you did not expect this, you can ignore this email.")
-    print("="*60 + "\n")
+    if not EMAIL_ENABLED:
+        # Console fallback when email is not configured
+        print("\n" + "="*60)
+        print("📧 CONFIRMATION EMAIL (Email not configured - Console Mode)")
+        print("="*60)
+        print(f"To: {email}")
+        print(f"Subject: Confirm your addition to {owner_name}'s MediTrack")
+        print("\nBody:")
+        print(f"Hi {member_name},")
+        print(f"\n{owner_name} has added you to their MediTrack family care network.")
+        print(f"This will allow them to help manage your medications.")
+        print(f"\nTo confirm, click this link:")
+        print(f"{confirmation_link}")
+        print(f"\nThis link expires in 48 hours.")
+        print(f"\nIf you did not expect this, you can ignore this email.")
+        print("="*60 + "\n")
+        return True
     
-    # TODO: Replace with actual email service in production
-    return True
+    # Send actual email via SMTP
+    try:
+        msg = MIMEMultipart('alternative')
+        msg['Subject'] = f"Confirm your addition to {owner_name}'s MediTrack"
+        msg['From'] = SMTP_EMAIL
+        msg['To'] = email
+        
+        # Plain text version
+        text = f"""
+Hi {member_name},
+
+{owner_name} has added you to their MediTrack family care network.
+This will allow them to help manage your medications.
+
+To confirm, click this link:
+{confirmation_link}
+
+This link expires in 48 hours.
+
+If you did not expect this, you can ignore this email.
+
+---
+MediTrack - AI-Powered Health Management
+        """
+        
+        # HTML version
+        html = f"""
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f5f5f5;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f5f5f5; padding: 40px 20px;">
+        <tr>
+            <td align="center">
+                <table width="600" cellpadding="0" cellspacing="0" style="background-color: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.1);">
+                    <tr>
+                        <td style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 40px; text-align: center;">
+                            <div style="width: 60px; height: 60px; background-color: rgba(255,255,255,0.2); border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 20px;">
+                                <span style="font-size: 32px;">💊</span>
+                            </div>
+                            <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: bold;">MediTrack</h1>
+                            <p style="color: rgba(255,255,255,0.9); margin: 10px 0 0 0; font-size: 14px;">AI-Powered Health Management</p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 40px;">
+                            <h2 style="color: #1a202c; margin: 0 0 20px 0; font-size: 24px;">Hi {member_name},</h2>
+                            <p style="color: #4a5568; line-height: 1.6; margin: 0 0 20px 0; font-size: 16px;">
+                                <strong>{owner_name}</strong> has added you to their MediTrack family care network.
+                                This will allow them to help manage your medications and monitor your health.
+                            </p>
+                            <p style="color: #4a5568; line-height: 1.6; margin: 0 0 30px 0; font-size: 16px;">
+                                To confirm your addition and give permission, please click the button below:
+                            </p>
+                            <table width="100%" cellpadding="0" cellspacing="0">
+                                <tr>
+                                    <td align="center">
+                                        <a href="{confirmation_link}" style="display: inline-block; padding: 16px 40px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #ffffff; text-decoration: none; border-radius: 12px; font-weight: 600; font-size: 16px; box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);">
+                                            Confirm Addition
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+                            <p style="color: #718096; line-height: 1.6; margin: 30px 0 0 0; font-size: 14px; text-align: center;">
+                                This link expires in 48 hours.<br>
+                                If you did not expect this, you can safely ignore this email.
+                            </p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="background-color: #f7fafc; padding: 30px; text-align: center; border-top: 1px solid #e2e8f0;">
+                            <p style="color: #a0aec0; margin: 0; font-size: 12px;">
+                                © 2025 MediTrack. All rights reserved.
+                            </p>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>
+        """
+        
+        part1 = MIMEText(text, 'plain')
+        part2 = MIMEText(html, 'html')
+        msg.attach(part1)
+        msg.attach(part2)
+        
+        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT) as server:
+            server.starttls()
+            server.login(SMTP_EMAIL, SMTP_PASSWORD)
+            server.send_message(msg)
+        
+        print(f"✓ Email sent successfully to {email}")
+        return True
+        
+    except Exception as e:
+        print(f"✗ Failed to send email: {e}")
+        # Fallback to console
+        print("\n" + "="*60)
+        print("📧 EMAIL SEND FAILED - Showing in console instead")
+        print("="*60)
+        print(f"To: {email}")
+        print(f"Confirmation Link: {confirmation_link}")
+        print("="*60 + "\n")
+        return False
 
 # ==================== GEMINI AI PILL IDENTIFICATION ====================
 
@@ -688,12 +779,10 @@ def add_family_member(current_user):
     if not data or not data.get('name') or not data.get('age') or not data.get('email'):
         return jsonify({'error': 'Name, age, and email are required'}), 400
     
-    # Validate email format
     email = data['email'].strip().lower()
     if not email or '@' not in email:
         return jsonify({'error': 'Valid email address required'}), 400
     
-    # Check if email is already used by another family member
     existing = FamilyMember.query.filter_by(
         user_id=current_user.id,
         email=email,
@@ -704,7 +793,6 @@ def add_family_member(current_user):
         return jsonify({'error': 'This email is already added to your family'}), 400
     
     try:
-        # Generate confirmation token
         confirmation_token = generate_confirmation_token()
         token_expiry = datetime.now(timezone.utc) + timedelta(hours=48)
         
@@ -723,7 +811,6 @@ def add_family_member(current_user):
         db.session.add(member)
         db.session.commit()
         
-        # Send confirmation email
         send_confirmation_email(
             email=email,
             token=confirmation_token,
@@ -850,7 +937,6 @@ def confirm_family_member(token):
             </html>
             """, 200
         
-        # Check if token expired
         if member.confirmation_token_expiry < datetime.now(timezone.utc):
             return """
             <!DOCTYPE html>
@@ -903,13 +989,11 @@ def confirm_family_member(token):
             </html>
             """, 400
         
-        # Confirm the email
         member.email_confirmed = True
         member.confirmation_token = None
         member.confirmation_token_expiry = None
         db.session.commit()
         
-        # Return success page
         return f"""
         <!DOCTYPE html>
         <html>
@@ -995,7 +1079,6 @@ def resend_confirmation(current_user, member_id):
         return jsonify({'error': 'No email address on file'}), 400
     
     try:
-        # Generate new token
         confirmation_token = generate_confirmation_token()
         token_expiry = datetime.now(timezone.utc) + timedelta(hours=48)
         
@@ -1003,7 +1086,6 @@ def resend_confirmation(current_user, member_id):
         member.confirmation_token_expiry = token_expiry
         db.session.commit()
         
-        # Resend email
         send_confirmation_email(
             email=member.email,
             token=confirmation_token,
@@ -1274,6 +1356,7 @@ def health_check():
         'version': '2.0.0',
         'ai_provider': 'Gemini 2.5 Flash',
         'gemini_enabled': GEMINI_ENABLED,
+        'email_enabled': EMAIL_ENABLED,
         'timestamp': datetime.now(timezone.utc).isoformat()
     })
 
@@ -1289,9 +1372,15 @@ if __name__ == '__main__':
     print("="*50)
     print(f"AI Provider: Gemini 2.5 Flash")
     print(f"Gemini API: {'✓ ENABLED' if GEMINI_ENABLED else '✗ DISABLED (Demo Mode)'}")
+    print(f"Email Service: {'✓ ENABLED' if EMAIL_ENABLED else '✗ DISABLED (Console Mode)'}")
     if not GEMINI_ENABLED:
         print("\n💡 To enable Gemini AI:")
         print("   1. Get free API key from: https://ai.google.dev")
         print("   2. Set environment variable: export GEMINI_API_KEY='your-key'")
+    if not EMAIL_ENABLED:
+        print("\n📧 To enable Email:")
+        print("   1. Set SMTP_EMAIL='your-email@gmail.com'")
+        print("   2. Set SMTP_PASSWORD='your-app-password'")
+        print("   3. For Gmail: Generate app password at myaccount.google.com")
     print("="*50 + "\n")
     app.run(debug=True, host='0.0.0.0', port=5000)
