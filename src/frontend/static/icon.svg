@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Gradient background (purple to pink) -->
+    <linearGradient id="bgGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#b968f5;stop-opacity:1" />
+      <stop offset="50%" style="stop-color:#c75fc7;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#e85ba3;stop-opacity:1" />
+    </linearGradient>
+    
+    <!-- Outer glow/blur effect -->
+    <filter id="outerGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="40"/>
+    </filter>
+  </defs>
+  
+  <!-- Outer glow layer -->
+  <rect x="50" y="50" width="924" height="924" rx="200" fill="url(#bgGradient)" filter="url(#outerGlow)" opacity="0.6"/>
+  
+  <!-- Main rounded square background with gradient -->
+  <rect x="100" y="100" width="824" height="824" rx="180" fill="url(#bgGradient)"/>
+  
+  <!-- White pill icon (rotated ~40-45 degrees) -->
+  <g transform="translate(512, 512) rotate(-42)">
+    <!-- Pill capsule - elongated rounded rectangle -->
+    <rect x="-65" y="-180" width="130" height="360" rx="65" ry="65" fill="white" opacity="0.9"/>
+    
+    <!-- Curved dividing line through middle -->
+    <path d="M -80 -10 Q -40 5, 0 0 Q 40 -5, 80 10" 
+          stroke="none" 
+          fill="url(#bgGradient)" 
+          opacity="0.3"/>
+    <path d="M -80 10 Q -40 -5, 0 0 Q 40 5, 80 -10" 
+          stroke="none" 
+          fill="url(#bgGradient)" 
+          opacity="0.3"/>
+  </g>
+</svg>

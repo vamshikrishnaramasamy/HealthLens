@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biometric Test - Health Lens</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 p-8">
+    <div class="max-w-md mx-auto bg-white rounded-lg shadow-lg p-6">
+        <h1 class="text-2xl font-bold mb-6">🔒 Biometric Authentication Test</h1>
+        
+        <div id="device-info" class="mb-6 p-4 bg-blue-50 rounded-lg">
+            <h3 class="font-semibold mb-2">Device Information:</h3>
+            <div id="info-content"></div>
+        </div>
+        
+        <div id="status" class="mb-4 p-3 rounded-lg hidden"></div>
+        
+        <div class="space-y-3">
+            <button id="check-support" class="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                Check Biometric Support
+            </button>
+            
+            <button id="enable-biometric" class="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700">
+                Enable Biometric Auth
+            </button>
+            
+            <button id="test-biometric" class="w-full px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700">
+                Test Biometric Login
+            </button>
+        </div>
+        
+        <div class="mt-6 text-sm text-gray-600">
+            <p><strong>For iPhone/iPad users:</strong></p>
+            <ul class="list-disc list-inside mt-2 space-y-1">
+                <li>Use Safari browser for best results</li>
+                <li>Ensure Face ID/Touch ID is enabled in Settings</li>
+                <li>HTTPS is required (localhost is OK for testing)</li>
+                <li>Allow biometric prompts when Safari asks</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // Device detection
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+        const isHTTPS = window.location.protocol === 'https:' || window.location.hostname === 'localhost';
+        
+        // Display device info
+        document.getElementById('info-content').innerHTML = `
+            <div>Device: ${isIOS ? 'iOS Device' : 'Non-iOS Device'}</div>
+            <div>Browser: ${isSafari ? 'Safari' : 'Other Browser'}</div>
+            <div>Protocol: ${window.location.protocol}</div>
+            <div>HTTPS Ready: ${isHTTPS ? '✅ Yes' : '❌ No'}</div>
+            <div>WebAuthn: ${window.PublicKeyCredential ? '✅ Available' : '❌ Not Available'}</div>
+        `;
+        
+        function showStatus(message, type = 'info') {
+            const statusEl = document.getElementById('status');
+            statusEl.className = `mb-4 p-3 rounded-lg ${
+                type === 'success' ? 'bg-green-100 text-green-800' :
+                type === 'error' ? 'bg-red-100 text-red-800' :
+                'bg-blue-100 text-blue-800'
+            }`;
+            statusEl.textContent = message;
+            statusEl.classList.remove('hidden');
+        }
+        
+        // Check support
+        document.getElementById('check-support').addEventListener('click', async () => {
+            try {
+                if (!window.PublicKeyCredential) {
+                    showStatus('WebAuthn not supported in this browser', 'error');
+                    return;
+                }
+                
+                const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+                
+                if (available) {
+                    showStatus(`✅ Biometric authentication is available! ${isIOS ? 'Face ID/Touch ID ready.' : 'Platform authenticator detected.'}`, 'success');
+                } else {
+                    showStatus(`❌ Biometric authentication not available. ${isIOS ? 'Please enable Face ID/Touch ID in Settings.' : 'No platform authenticator found.'}`, 'error');
+                }
+            } catch (error) {
+                showStatus(`Error checking support: ${error.message}`, 'error');
+            }
+        });
+        
+        // Enable biometric
+        document.getElementById('enable-biometric').addEventListener('click', async () => {
+            try {
+                if (!isHTTPS) {
+                    showStatus('HTTPS required for biometric authentication', 'error');
+                    return;
+                }
+                
+                const challenge = new Uint8Array(32);
+                crypto.getRandomValues(challenge);
+                
+                const credential = await navigator.credentials.create({
+                    publicKey: {
+                        challenge: challenge,
+                        rp: { 
+                            name: "Health Lens Test",
+                            id: window.location.hostname
+                        },
+                        user: {
+                            id: new TextEncoder().encode('test@user.com'),
+                            name: 'test@user.com',
+                            displayName: 'Test User'
+                        },
+                        pubKeyCredParams: [
+                            { alg: -7, type: "public-key" },  // ES256
+                            { alg: -257, type: "public-key" } // RS256
+                        ],
+                        authenticatorSelection: {
+                            authenticatorAttachment: "platform",
+                            userVerification: "required"
+                        },
+                        timeout: 60000,
+                        attestation: "none"
+                    }
+                });
+                
+                if (credential) {
+                    localStorage.setItem('test_credential_id', credential.id);
+                    showStatus('✅ Biometric authentication enabled successfully!', 'success');
+                }
+            } catch (error) {
+                console.error('Biometric setup error:', error);
+                if (error.name === 'NotSupportedError') {
+                    showStatus('Biometric authentication not supported on this device', 'error');
+                } else if (error.name === 'NotAllowedError') {
+                    showStatus('Biometric authentication was cancelled or not allowed', 'error');
+                } else {
+                    showStatus(`Setup failed: ${error.message}`, 'error');
+                }
+            }
+        });
+        
+        // Test biometric login
+        document.getElementById('test-biometric').addEventListener('click', async () => {
+            try {
+                const credentialId = localStorage.getItem('test_credential_id');
+                if (!credentialId) {
+                    showStatus('No credentials found. Please enable biometric authentication first.', 'error');
+                    return;
+                }
+                
+                const challenge = new Uint8Array(32);
+                crypto.getRandomValues(challenge);
+                
+                const assertion = await navigator.credentials.get({
+                    publicKey: {
+                        challenge: challenge,
+                        allowCredentials: [{
+                            id: new TextEncoder().encode(credentialId),
+                            type: 'public-key'
+                        }],
+                        userVerification: 'required',
+                        timeout: 60000
+                    }
+                });
+                
+                if (assertion) {
+                    showStatus('✅ Biometric authentication successful!', 'success');
+                }
+            } catch (error) {
+                console.error('Biometric login error:', error);
+                if (error.name === 'NotAllowedError') {
+                    showStatus('Biometric authentication was cancelled', 'error');
+                } else {
+                    showStatus(`Login failed: ${error.message}`, 'error');
+                }
+            }
+        });
+    </script>
+</body>
+</html>

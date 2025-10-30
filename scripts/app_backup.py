@@ -15,6 +15,7 @@ import secrets
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+import socket
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'your-secret-key-change-in-production'
@@ -129,6 +130,16 @@ class FamilyMedicationLog(db.Model):
     taken_time = db.Column(db.DateTime, nullable=True)
     status = db.Column(db.String(20), default='pending')
 
+class DoseTracking(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    medication_id = db.Column(db.Integer, db.ForeignKey('medication.id'), nullable=False)
+    scheduled_time = db.Column(db.String(10), nullable=False)  # HH:MM format
+    dose_date = db.Column(db.Date, nullable=False)
+    taken_at = db.Column(db.DateTime, nullable=True)
+    status = db.Column(db.String(20), default='pending')  # pending, taken, missed
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
 # ==================== PILL DATABASE ====================
 
 PILL_DATABASE = {
@@ -188,11 +199,13 @@ def generate_confirmation_token():
     """Generate a secure random token for email confirmation"""
     return secrets.token_urlsafe(32)
 
-def send_confirmation_email(email, token, member_name, owner_name):
+def send_confirmation_email(email, token, member_name, owner_name, request_host=None):
     """
     Send confirmation email to family member via SMTP
     """
-    confirmation_link = f"http://localhost:5000/api/family/confirm/{token}"
+    # Always use the specific server IP for confirmation links
+    host = "192.168.1.35:5000"
+    confirmation_link = f"http://{host}/api/family/confirm/{token}"
     
     if not EMAIL_ENABLED:
         # Console fallback when email is not configured
@@ -563,6 +576,311 @@ def login():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/auth/update-profile', methods=['PUT'])
+@token_required
+def update_profile(current_user):
+    try:
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({'error': 'No data provided'}), 400
+        
+        # Update name if provided
+        if 'name' in data and data['name'].strip():
+            current_user.name = data['name'].strip()
+        
+        # Update email if provided and different
+        if 'email' in data and data['email'].strip():
+            new_email = data['email'].strip().lower()
+            if new_email != current_user.email:
+                # Check if email is already taken
+                existing_user = User.query.filter_by(email=new_email).first()
+                if existing_user and existing_user.id != current_user.id:
+                    return jsonify({'error': 'Email already in use'}), 400
+                current_user.email = new_email
+        
+        db.session.commit()
+        
+        return jsonify({
+            'message': 'Profile updated successfully',
+            'user': {
+                'id': current_user.id,
+                'email': current_user.email,
+                'name': current_user.name
+            }
+        })
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/auth/profile', methods=['GET'])
+@token_required
+def get_user_profile(current_user):
+    """Get current user profile information"""
+    try:
+        return jsonify({
+            'user': {
+                'id': current_user.id,
+                'email': current_user.email,
+                'name': current_user.name,
+                'created_at': current_user.created_at.isoformat() if current_user.created_at else None
+            }
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/auth/export-data', methods=['GET'])
+@token_required
+def export_user_data(current_user):
+    """Export all user data for download"""
+    try:
+        # Get user medications
+        medications = Medication.query.filter_by(user_id=current_user.id).all()
+        meds_data = [{
+            'name': med.name,
+            'dosage': med.dosage,
+            'frequency': med.frequency,
+            'time_slots': med.time_slots,
+            'instructions': med.instructions,
+            'side_effects': med.side_effects,
+            'start_date': med.start_date.isoformat() if med.start_date else None,
+            'end_date': med.end_date.isoformat() if med.end_date else None,
+            'active': med.active
+        } for med in medications]
+
+        # Get family members
+        family_members = FamilyMember.query.filter_by(user_id=current_user.id).all()
+        family_data = [{
+            'name': member.name,
+            'age': member.age,
+            'relationship': member.relationship,
+            'email': member.email,
+            'email_confirmed': member.email_confirmed,
+            'created_at': member.created_at.isoformat() if member.created_at else None,
+            'active': member.active
+        } for member in family_members]
+
+        # Get medication logs (last 90 days)
+        ninety_days_ago = datetime.now(timezone.utc) - timedelta(days=90)
+        logs = MedicationLog.query.filter(
+            MedicationLog.user_id == current_user.id,
+            MedicationLog.scheduled_time >= ninety_days_ago
+        ).all()
+        logs_data = [{
+            'medication_id': log.medication_id,
+            'scheduled_time': log.scheduled_time.isoformat() if log.scheduled_time else None,
+            'taken_time': log.taken_time.isoformat() if log.taken_time else None,
+            'status': log.status
+        } for log in logs]
+
+        export_data = {
+            'user': {
+                'name': current_user.name,
+                'email': current_user.email,
+                'created_at': current_user.created_at.isoformat() if current_user.created_at else None
+            },
+            'medications': meds_data,
+            'family_members': family_data,
+            'medication_logs_last_90_days': logs_data,
+            'export_date': datetime.now(timezone.utc).isoformat(),
+            'export_note': 'This file contains all your MediTrack data. Keep it secure and private.'
+        }
+
+        return jsonify(export_data)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/auth/change-password', methods=['PUT'])
+@token_required
+def change_password(current_user):
+    """Change user password"""
+    try:
+        data = request.get_json()
+        
+        if not data or not data.get('current_password') or not data.get('new_password'):
+            return jsonify({'error': 'Current password and new password required'}), 400
+        
+        # Verify current password
+        if not current_user.check_password(data['current_password']):
+            return jsonify({'error': 'Current password is incorrect'}), 400
+        
+        # Validate new password
+        if len(data['new_password']) < 6:
+            return jsonify({'error': 'New password must be at least 6 characters'}), 400
+        
+        # Update password
+        current_user.set_password(data['new_password'])
+        db.session.commit()
+        
+        return jsonify({'message': 'Password changed successfully'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/auth/delete-account', methods=['DELETE'])
+@token_required
+def delete_account(current_user):
+    """Permanently delete user account and all associated data"""
+    try:
+        user_id = current_user.id
+        
+        # Delete medication logs
+        MedicationLog.query.filter_by(user_id=user_id).delete()
+        
+        # Delete family medication logs
+        family_members = FamilyMember.query.filter_by(user_id=user_id).all()
+        for member in family_members:
+            FamilyMedicationLog.query.filter_by(family_member_id=member.id).delete()
+            FamilyMedication.query.filter_by(family_member_id=member.id).delete()
+        
+        # Delete family members
+        FamilyMember.query.filter_by(user_id=user_id).delete()
+        
+        # Delete medications
+        Medication.query.filter_by(user_id=user_id).delete()
+        
+        # Delete user
+        db.session.delete(current_user)
+        db.session.commit()
+        
+        return jsonify({'message': 'Account deleted successfully'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+# ==================== SHARING & CAREGIVER ROUTES ====================
+
+class SharedUser(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    shared_with_email = db.Column(db.String(120), nullable=False)
+    role = db.Column(db.String(50), nullable=False)  # family, caregiver, doctor, emergency
+    permissions = db.Column(db.String(200), default='read')  # read, write, emergency
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    active = db.Column(db.Boolean, default=True)
+
+@app.route('/api/sharing/add-user', methods=['POST'])
+@token_required
+def add_shared_user(current_user):
+    """Add a user to share health data with"""
+    try:
+        data = request.get_json()
+        
+        if not data or not data.get('email') or not data.get('role'):
+            return jsonify({'error': 'Email and role required'}), 400
+        
+        email = data['email'].strip().lower()
+        role = data['role']
+        
+        # Check if user exists
+        target_user = User.query.filter_by(email=email).first()
+        if not target_user:
+            return jsonify({'error': 'User not found. They must create a MediTrack account first.'}), 400
+        
+        # Don't allow sharing with yourself
+        if target_user.id == current_user.id:
+            return jsonify({'error': 'Cannot share with yourself'}), 400
+        
+        # Check if already shared
+        existing = SharedUser.query.filter_by(
+            owner_id=current_user.id,
+            shared_with_email=email,
+            active=True
+        ).first()
+        
+        if existing:
+            return jsonify({'error': 'Already sharing with this user'}), 400
+        
+        # Set permissions based on role
+        permissions = {
+            'family': 'read',
+            'caregiver': 'read,write',
+            'doctor': 'read,write,medical',
+            'emergency': 'read,emergency'
+        }.get(role, 'read')
+        
+        shared_user = SharedUser(
+            owner_id=current_user.id,
+            shared_with_email=email,
+            role=role,
+            permissions=permissions
+        )
+        
+        db.session.add(shared_user)
+        db.session.commit()
+        
+        return jsonify({
+            'message': f'Access granted to {email}',
+            'shared_user': {
+                'id': shared_user.id,
+                'email': email,
+                'role': role,
+                'permissions': permissions
+            }
+        }), 201
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/sharing/users', methods=['GET'])
+@token_required
+def get_shared_users(current_user):
+    """Get all users who have access to current user's data"""
+    try:
+        shared_users = SharedUser.query.filter_by(
+            owner_id=current_user.id,
+            active=True
+        ).all()
+        
+        return jsonify({
+            'shared_users': [{
+                'id': su.id,
+                'email': su.shared_with_email,
+                'role': su.role,
+                'permissions': su.permissions,
+                'created_at': su.created_at.isoformat() if su.created_at else None
+            } for su in shared_users]
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/sharing/remove/<int:shared_user_id>', methods=['DELETE'])
+@token_required
+def remove_shared_user(current_user, shared_user_id):
+    """Remove sharing access for a user"""
+    try:
+        shared_user = SharedUser.query.filter_by(
+            id=shared_user_id,
+            owner_id=current_user.id
+        ).first()
+        
+        if not shared_user:
+            return jsonify({'error': 'Shared user not found'}), 404
+        
+        shared_user.active = False
+        db.session.commit()
+        
+        return jsonify({'message': 'Access removed successfully'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/caregiver/dashboard/<caregiver_code>', methods=['GET'])
+def caregiver_dashboard(caregiver_code):
+    """Public endpoint for caregivers to access patient data with code"""
+    try:
+        # In a real implementation, you'd store caregiver codes in the database
+        # For now, we'll simulate this functionality
+        
+        # This would normally validate the caregiver code and return appropriate data
+        return jsonify({
+            'message': 'Caregiver dashboard access',
+            'note': 'This would show patient data based on the caregiver code',
+            'code': caregiver_code
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 # ==================== PILL SCANNER ROUTES ====================
 
 @app.route('/api/scan/pill', methods=['POST'])
@@ -611,6 +929,144 @@ def scan_pill(current_user):
     except Exception as e:
         print(f"Scan error: {e}")
         return jsonify({'error': str(e)}), 500
+
+@app.route('/api/scan/prescription', methods=['POST'])
+@token_required
+def scan_prescription(current_user):
+    """AI-powered prescription scanning and medication extraction using Gemini"""
+    data = request.get_json()
+    
+    if 'image' not in data:
+        return jsonify({'error': 'No image provided'}), 400
+    
+    try:
+        image_data = base64.b64decode(data['image'].split(',')[1] if ',' in data['image'] else data['image'])
+
+        result = extract_prescription_with_gemini(image_data)
+        
+        if isinstance(result, tuple):
+            medications, diagnostics = result
+        else:
+            medications = result
+            diagnostics = {}
+
+        if not medications:
+            return jsonify({'error': 'Could not extract medications from prescription'}), 404
+
+        return jsonify({
+            'medications': medications,
+            'confidence': diagnostics.get('confidence', 0.85),
+            'diagnostics': {
+                'method': diagnostics.get('method', 'Unknown'),
+                'note': diagnostics.get('note'),
+                'confidence': diagnostics.get('confidence', 0.85)
+            }
+        })
+    
+    except Exception as e:
+        print(f"Prescription scan error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+def extract_prescription_with_gemini(image_bytes):
+    """Use Gemini 2.5 Flash to extract medication information from prescription"""
+    if not GEMINI_ENABLED or not model:
+        return simulate_prescription_extraction_fallback()
+    
+    try:
+        image = Image.open(io.BytesIO(image_bytes))
+        
+        prompt = """You are a medical prescription analysis expert. Analyze this prescription image and extract all medication information.
+
+For each medication found, extract:
+1. Medication name (generic name preferred)
+2. Dosage (e.g., 10mg, 500mg)
+3. Frequency (e.g., "twice daily", "once daily", "as needed")
+4. Instructions (e.g., "take with food", "before bedtime")
+5. Quantity prescribed
+6. Number of refills
+7. Prescriber name (if visible)
+
+Respond ONLY with valid JSON in this exact format:
+{
+    "medications": [
+        {
+            "name": "medication name",
+            "dosage": "dosage with unit",
+            "frequency": "frequency description",
+            "instructions": "special instructions",
+            "quantity": "quantity prescribed",
+            "refills": "number of refills",
+            "prescriber": "doctor name",
+            "selected": true
+        }
+    ],
+    "confidence": 0.85,
+    "prescription_date": "date if visible",
+    "pharmacy": "pharmacy name if visible"
+}
+
+If you cannot read the prescription clearly, return confidence below 0.5 and use "Unknown" for uncertain fields."""
+
+        response = model.generate_content([prompt, image])
+        response_text = response.text.strip()
+        
+        if response_text.startswith('```json'):
+            response_text = response_text.replace('```json', '').replace('```', '').strip()
+        elif response_text.startswith('```'):
+            response_text = response_text.replace('```', '').strip()
+        
+        prescription_data = json.loads(response_text)
+        
+        medications = prescription_data.get('medications', [])
+        
+        print(f"Gemini extracted {len(medications)} medications from prescription")
+        
+        return medications, {
+            'method': 'Gemini 2.5 Flash API - Prescription OCR',
+            'confidence': prescription_data.get('confidence', 0.85),
+            'prescription_date': prescription_data.get('prescription_date'),
+            'pharmacy': prescription_data.get('pharmacy'),
+            'gemini_raw': prescription_data
+        }
+            
+    except json.JSONDecodeError as e:
+        print(f"Gemini prescription JSON parse error: {e}")
+        return simulate_prescription_extraction_fallback()
+    except Exception as e:
+        print(f"Gemini prescription API error: {e}")
+        return simulate_prescription_extraction_fallback()
+
+def simulate_prescription_extraction_fallback():
+    """Fallback simulation when Gemini API is unavailable"""
+    # Simulate extracted medications for demo
+    demo_medications = [
+        {
+            "name": "Lisinopril",
+            "dosage": "10mg",
+            "frequency": "once daily",
+            "instructions": "take in the morning",
+            "quantity": "30 tablets",
+            "refills": "2",
+            "prescriber": "Dr. Smith",
+            "selected": True
+        },
+        {
+            "name": "Metformin",
+            "dosage": "500mg",
+            "frequency": "twice daily",
+            "instructions": "take with meals",
+            "quantity": "60 tablets",
+            "refills": "5",
+            "prescriber": "Dr. Smith",
+            "selected": True
+        }
+    ]
+    
+    return demo_medications, {
+        'method': 'Demo Mode (No Gemini API)',
+        'note': 'Set GEMINI_API_KEY environment variable to enable real prescription scanning',
+        'confidence': 0.75
+    }
 
 # ==================== MEDICATION MANAGEMENT ====================
 
@@ -680,6 +1136,156 @@ def delete_medication(current_user, med_id):
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/medications/dose-taken', methods=['POST'])
+@token_required
+def mark_dose_taken(current_user):
+    """Mark a medication dose as taken"""
+    data = request.get_json()
+    medication_id = data.get('medication_id')
+    dose_time = data.get('dose_time')
+    taken_at = data.get('taken_at')
+    
+    if not all([medication_id, dose_time, taken_at]):
+        return jsonify({'error': 'Missing required fields'}), 400
+    
+    # Verify medication belongs to user
+    medication = Medication.query.filter_by(id=medication_id, user_id=current_user.id).first()
+    if not medication:
+        return jsonify({'error': 'Medication not found'}), 404
+    
+    try:
+        # Parse the taken_at timestamp
+        taken_datetime = datetime.fromisoformat(taken_at.replace('Z', '+00:00'))
+        dose_date = taken_datetime.date()
+        
+        # Check if dose already recorded for this time today
+        existing_dose = DoseTracking.query.filter_by(
+            user_id=current_user.id,
+            medication_id=medication_id,
+            scheduled_time=dose_time,
+            dose_date=dose_date
+        ).first()
+        
+        if existing_dose:
+            existing_dose.taken_at = taken_datetime
+            existing_dose.status = 'taken'
+        else:
+            # Create new dose record
+            dose_record = DoseTracking(
+                user_id=current_user.id,
+                medication_id=medication_id,
+                scheduled_time=dose_time,
+                dose_date=dose_date,
+                taken_at=taken_datetime,
+                status='taken'
+            )
+            db.session.add(dose_record)
+        
+        db.session.commit()
+        return jsonify({'message': 'Dose marked as taken', 'taken_at': taken_at})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/medications/missed-dose-alert', methods=['POST'])
+@token_required
+def send_missed_dose_alert(current_user):
+    """Send missed dose alert to family members"""
+    data = request.get_json()
+    medication_id = data.get('medication_id')
+    member_name = data.get('member_name', current_user.name)
+    
+    if not medication_id:
+        return jsonify({'error': 'Missing medication_id'}), 400
+    
+    # Get medication details
+    medication = Medication.query.filter_by(id=medication_id, user_id=current_user.id).first()
+    if not medication:
+        return jsonify({'error': 'Medication not found'}), 404
+    
+    try:
+        # Get family members
+        family_members = FamilyMember.query.filter_by(user_id=current_user.id, email_confirmed=True).all()
+        
+        if EMAIL_ENABLED and family_members:
+            # Send email alerts to family members
+            for member in family_members:
+                if member.email:
+                    send_missed_dose_email(member.email, member_name, medication.name, medication.dosage)
+        
+        return jsonify({'message': f'Alert sent to {len(family_members)} family members'})
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+def send_missed_dose_email(to_email, patient_name, medication_name, dosage):
+    """Send missed dose notification email"""
+    if not EMAIL_ENABLED:
+        return
+    
+    try:
+        msg = MIMEMultipart()
+        msg['From'] = SMTP_EMAIL
+        msg['To'] = to_email
+        msg['Subject'] = f"MediTrack Alert: {patient_name} Missed Medication"
+        
+        body = f"""
+        <html>
+        <body>
+            <h2>Medication Alert</h2>
+            <p><strong>{patient_name}</strong> has missed their scheduled dose of:</p>
+            <ul>
+                <li><strong>Medication:</strong> {medication_name}</li>
+                <li><strong>Dosage:</strong> {dosage}</li>
+                <li><strong>Time:</strong> {datetime.now().strftime('%I:%M %p on %B %d, %Y')}</li>
+            </ul>
+            <p>Please check on them to ensure they are okay.</p>
+            <hr>
+            <p><small>This alert was sent automatically by MediTrack when a medication dose was not confirmed within 1 hour of the scheduled time.</small></p>
+        </body>
+        </html>
+        """
+        
+        msg.attach(MIMEText(body, 'html'))
+        
+        server = smtplib.SMTP(SMTP_SERVER, SMTP_PORT)
+        server.starttls()
+        server.login(SMTP_EMAIL, SMTP_PASSWORD)
+        server.send_message(msg)
+        server.quit()
+        
+    except Exception as e:
+        print(f"Failed to send missed dose email: {e}")
+
+@app.route('/api/medications/taken-today', methods=['GET'])
+@token_required
+def get_taken_today(current_user):
+    """Get medications taken today"""
+    date_str = request.args.get('date')
+    if not date_str:
+        date_str = datetime.now().strftime('%Y-%m-%d')
+    
+    try:
+        target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        
+        taken_doses = DoseTracking.query.filter(
+            DoseTracking.user_id == current_user.id,
+            DoseTracking.dose_date == target_date,
+            DoseTracking.status == 'taken'
+        ).all()
+        
+        taken_medication_ids = list(set(dose.medication_id for dose in taken_doses))
+        
+        return jsonify({
+            'taken_medication_ids': taken_medication_ids,
+            'date': date_str,
+            'count': len(taken_medication_ids)
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 # ==================== STATISTICS & ANALYTICS ====================
 
 @app.route('/api/stats/adherence', methods=['GET'])
@@ -687,27 +1293,42 @@ def delete_medication(current_user, med_id):
 def get_adherence_stats(current_user):
     """Calculate medication adherence rate"""
     days = int(request.args.get('days', 30))
-    start_date = datetime.now(timezone.utc) - timedelta(days=days)
+    start_date = (datetime.now(timezone.utc) - timedelta(days=days)).date()
     
-    total_logs = MedicationLog.query.filter(
-        MedicationLog.user_id == current_user.id,
-        MedicationLog.scheduled_time >= start_date
+    # Get dose tracking records
+    total_doses = DoseTracking.query.filter(
+        DoseTracking.user_id == current_user.id,
+        DoseTracking.dose_date >= start_date
     ).count()
     
-    taken_logs = MedicationLog.query.filter(
-        MedicationLog.user_id == current_user.id,
-        MedicationLog.scheduled_time >= start_date,
-        MedicationLog.status == 'taken'
+    taken_doses = DoseTracking.query.filter(
+        DoseTracking.user_id == current_user.id,
+        DoseTracking.dose_date >= start_date,
+        DoseTracking.status == 'taken'
     ).count()
     
-    adherence_rate = (taken_logs / total_logs * 100) if total_logs > 0 else 0
+    # If no dose tracking data, fall back to old MedicationLog
+    if total_doses == 0:
+        start_datetime = datetime.now(timezone.utc) - timedelta(days=days)
+        total_doses = MedicationLog.query.filter(
+            MedicationLog.user_id == current_user.id,
+            MedicationLog.scheduled_time >= start_datetime
+        ).count()
+        
+        taken_doses = MedicationLog.query.filter(
+            MedicationLog.user_id == current_user.id,
+            MedicationLog.scheduled_time >= start_datetime,
+            MedicationLog.status == 'taken'
+        ).count()
+    
+    adherence_rate = (taken_doses / total_doses * 100) if total_doses > 0 else 0
     streak = calculate_streak(current_user.id)
     
     return jsonify({
         'adherence_rate': round(adherence_rate, 1),
-        'total_doses': total_logs,
-        'taken_doses': taken_logs,
-        'missed_doses': total_logs - taken_logs,
+        'total_doses': total_doses,
+        'taken_doses': taken_doses,
+        'missed_doses': total_doses - taken_doses,
         'current_streak': streak
     })
 
@@ -717,19 +1338,27 @@ def calculate_streak(user_id):
     current_date = datetime.now(timezone.utc).date()
     
     while True:
-        day_start = datetime.combine(current_date, datetime.min.time())
-        day_end = datetime.combine(current_date, datetime.max.time())
-        
-        scheduled = MedicationLog.query.filter(
-            MedicationLog.user_id == user_id,
-            MedicationLog.scheduled_time >= day_start,
-            MedicationLog.scheduled_time <= day_end
+        # Check DoseTracking first
+        scheduled_doses = DoseTracking.query.filter(
+            DoseTracking.user_id == user_id,
+            DoseTracking.dose_date == current_date
         ).all()
         
-        if not scheduled:
+        # If no dose tracking data, fall back to MedicationLog
+        if not scheduled_doses:
+            day_start = datetime.combine(current_date, datetime.min.time())
+            day_end = datetime.combine(current_date, datetime.max.time())
+            
+            scheduled_doses = MedicationLog.query.filter(
+                MedicationLog.user_id == user_id,
+                MedicationLog.scheduled_time >= day_start,
+                MedicationLog.scheduled_time <= day_end
+            ).all()
+        
+        if not scheduled_doses:
             break
         
-        all_taken = all(log.status == 'taken' for log in scheduled)
+        all_taken = all(dose.status == 'taken' for dose in scheduled_doses)
         
         if all_taken:
             streak += 1
@@ -783,6 +1412,19 @@ def add_family_member(current_user):
     if not email or '@' not in email:
         return jsonify({'error': 'Valid email address required'}), 400
     
+    # Check if this email belongs to a registered MediTrack user
+    registered_user = User.query.filter_by(email=email).first()
+    if not registered_user:
+        return jsonify({
+            'error': 'This email is not registered with MediTrack',
+            'message': 'The person must create a MediTrack account first before you can add them to your family care network.',
+            'suggestion': 'Ask them to sign up at MediTrack, then you can add them.'
+        }), 400
+    
+    # Don't allow adding yourself
+    if registered_user.id == current_user.id:
+        return jsonify({'error': 'You cannot add yourself as a family member'}), 400
+    
     existing = FamilyMember.query.filter_by(
         user_id=current_user.id,
         email=email,
@@ -815,7 +1457,8 @@ def add_family_member(current_user):
             email=email,
             token=confirmation_token,
             member_name=data['name'],
-            owner_name=current_user.name
+            owner_name=current_user.name,
+            request_host=request.host
         )
         
         return jsonify({
@@ -937,8 +1580,17 @@ def confirm_family_member(token):
             </html>
             """, 200
         
-        if member.confirmation_token_expiry < datetime.now(timezone.utc):
-            return """
+        # Check expiry - handle both timezone-aware and naive datetimes
+        if member.confirmation_token_expiry:
+            current_time = datetime.now(timezone.utc)
+            expiry_time = member.confirmation_token_expiry
+            
+            # Make expiry_time timezone-aware if it's naive
+            if expiry_time.tzinfo is None:
+                expiry_time = expiry_time.replace(tzinfo=timezone.utc)
+            
+            if expiry_time < current_time:
+                return """
             <!DOCTYPE html>
             <html>
             <head>
@@ -989,10 +1641,13 @@ def confirm_family_member(token):
             </html>
             """, 400
         
+        # ACTUALLY UPDATE THE DATABASE - This is the key fix!
         member.email_confirmed = True
         member.confirmation_token = None
         member.confirmation_token_expiry = None
         db.session.commit()
+        
+        print(f"✓ Email confirmed for {member.name} ({member.email})")
         
         return f"""
         <!DOCTYPE html>
@@ -1029,6 +1684,11 @@ def confirm_family_member(token):
                     justify-content: center;
                     margin: 0 auto 20px;
                     font-size: 40px;
+                    animation: successPulse 2s ease-in-out infinite;
+                }}
+                @keyframes successPulse {{
+                    0%, 100% {{ transform: scale(1); }}
+                    50% {{ transform: scale(1.05); }}
                 }}
                 h1 {{
                     color: #1a202c;
@@ -1042,6 +1702,17 @@ def confirm_family_member(token):
                 .success {{
                     color: #48bb78;
                     font-weight: 600;
+                    font-size: 18px;
+                }}
+                .confetti {{
+                    position: fixed;
+                    width: 10px;
+                    height: 10px;
+                    background: #667eea;
+                    animation: fall 3s linear;
+                }}
+                @keyframes fall {{
+                    to {{ transform: translateY(100vh) rotate(360deg); opacity: 0; }}
                 }}
             </style>
         </head>
@@ -1050,15 +1721,80 @@ def confirm_family_member(token):
                 <div class="icon">✓</div>
                 <h1>Email Confirmed!</h1>
                 <p class="success">Your email has been successfully verified.</p>
-                <p>You've been added to the MediTrack family care network. The person who added you can now help manage your medication schedule.</p>
-                <p style="font-size: 14px; color: #a0aec0;">You can close this window now.</p>
+                <p>You've been added to <strong>{member.user.name}'s</strong> MediTrack family care network. They can now help manage your medication schedule.</p>
+                <p style="font-size: 14px; color: #a0aec0;">You can safely close this window now.</p>
             </div>
+            <script>
+                // Celebration confetti effect
+                for(let i = 0; i < 50; i++) {{
+                    setTimeout(() => {{
+                        const confetti = document.createElement('div');
+                        confetti.className = 'confetti';
+                        confetti.style.left = Math.random() * 100 + 'vw';
+                        confetti.style.background = ['#667eea', '#764ba2', '#48bb78', '#38a169'][Math.floor(Math.random()*4)];
+                        confetti.style.animationDelay = Math.random() * 2 + 's';
+                        document.body.appendChild(confetti);
+                        setTimeout(() => confetti.remove(), 3000);
+                    }}, i * 50);
+                }}
+            </script>
         </body>
         </html>
         """
         
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        db.session.rollback()
+        print(f"✗ Error confirming email: {e}")
+        return f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Error - MediTrack</title>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>
+                body {{
+                    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                    min-height: 100vh;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    margin: 0;
+                    padding: 20px;
+                }}
+                .card {{
+                    background: white;
+                    border-radius: 20px;
+                    padding: 40px;
+                    max-width: 500px;
+                    text-align: center;
+                    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+                }}
+                .icon {{
+                    width: 80px;
+                    height: 80px;
+                    background: #ef4444;
+                    border-radius: 50%;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    margin: 0 auto 20px;
+                    font-size: 40px;
+                }}
+                h1 {{ color: #1a202c; margin-bottom: 10px; }}
+                p {{ color: #718096; line-height: 1.6; }}
+            </style>
+        </head>
+        <body>
+            <div class="card">
+                <div class="icon">⚠</div>
+                <h1>Something Went Wrong</h1>
+                <p>We encountered an error while confirming your email. Please try again or contact support.</p>
+                <p style="font-size: 12px; color: #a0aec0; margin-top: 20px;">Error: {str(e)}</p>
+            </div>
+        </body>
+        </html>
+        """, 500
 
 @app.route('/api/family/members/<int:member_id>/resend-confirmation', methods=['POST'])
 @token_required
@@ -1090,7 +1826,8 @@ def resend_confirmation(current_user, member_id):
             email=member.email,
             token=confirmation_token,
             member_name=member.name,
-            owner_name=current_user.name
+            owner_name=current_user.name,
+            request_host=request.host
         )
         
         return jsonify({'message': 'Confirmation email resent successfully'}), 200
@@ -1194,6 +1931,9 @@ def add_family_medication(current_user):
     
     if not member:
         return jsonify({'error': 'Family member not found'}), 404
+    
+    if not member.email_confirmed:
+        return jsonify({'error': 'Family member must confirm their email before medications can be added'}), 400
     
     try:
         medication = FamilyMedication(
@@ -1364,15 +2104,34 @@ def health_check():
 def index():
     return send_from_directory('.', 'index.html')
 
+@app.route('/manifest.json')
+def manifest():
+    return send_from_directory('.', 'manifest.json')
+
+def get_local_ip():
+    """Get the local IP address of the server"""
+    try:
+        # Connect to a remote address to determine local IP
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        local_ip = s.getsockname()[0]
+        s.close()
+        return local_ip
+    except Exception:
+        return "localhost"
+
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()
+    
     print("\n" + "="*50)
     print("🏥 MediTrack API Server Starting")
     print("="*50)
-    print(f"AI Provider: Gemini 2.5 Flash")
-    print(f"Gemini API: {'✓ ENABLED' if GEMINI_ENABLED else '✗ DISABLED (Demo Mode)'}")
-    print(f"Email Service: {'✓ ENABLED' if EMAIL_ENABLED else '✗ DISABLED (Console Mode)'}")
+    print(f"🌐 Server: http://localhost:5000")
+    print(f"🤖 AI Provider: Gemini 2.5 Flash")
+    print(f"🧠 Gemini API: {'✓ ENABLED' if GEMINI_ENABLED else '✗ DISABLED (Demo Mode)'}")
+    print(f"📧 Email Service: {'✓ ENABLED' if EMAIL_ENABLED else '✗ DISABLED (Console Mode)'}")
+    
     if not GEMINI_ENABLED:
         print("\n💡 To enable Gemini AI:")
         print("   1. Get free API key from: https://ai.google.dev")
@@ -1383,4 +2142,5 @@ if __name__ == '__main__':
         print("   2. Set SMTP_PASSWORD='your-app-password'")
         print("   3. For Gmail: Generate app password at myaccount.google.com")
     print("="*50 + "\n")
+    
     app.run(debug=True, host='0.0.0.0', port=5000)

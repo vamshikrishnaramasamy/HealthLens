@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Gradient background -->
+    <linearGradient id="bgGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#a855f7;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#ec4899;stop-opacity:1" />
+    </linearGradient>
+    
+    <!-- Blur filter for soft edges -->
+    <filter id="softGlow">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="8" />
+    </filter>
+  </defs>
+  
+  <!-- Rounded square background with gradient -->
+  <rect width="1024" height="1024" rx="220" fill="url(#bgGradient)"/>
+  
+  <!-- White pill icon (rotated 45 degrees) -->
+  <g transform="translate(512, 512) rotate(-45)">
+    <!-- Pill capsule -->
+    <rect x="-80" y="-200" width="160" height="400" rx="80" ry="80" fill="white" opacity="0.95"/>
+    
+    <!-- Dividing line -->
+    <line x1="-100" y1="0" x2="100" y2="0" 
+          stroke="url(#bgGradient)" 
+          stroke-width="20" 
+          stroke-linecap="round"
+          opacity="0.8"/>
+  </g>
+</svg>
