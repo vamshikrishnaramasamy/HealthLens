@@ -23,11 +23,23 @@ DB_USER="healthlens"
 DB_PASS=$(openssl rand -hex 16)
 
 # Step 1: System Updates
-echo -e "${YELLOW}[1/8] Updating system packages...${NC}"
+echo -e "${YELLOW}[1/9] Updating system packages...${NC}"
 sudo apt update && sudo apt upgrade -y
 
+# Step 1.5: Add Swap (Crucial for Micro instances)
+# check if swap exists, if not create 2GB swap
+if [ $(swapon --show | wc -l) -eq 0 ]; then
+    echo -e "${YELLOW}[1.5/9] Creating 2GB Swap file for stability...${NC}"
+    sudo fallocate -l 2G /swapfile
+    sudo chmod 600 /swapfile
+    sudo mkswap /swapfile
+    sudo swapon /swapfile
+    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+    echo "✓ Swap created"
+fi
+
 # Step 2: Install dependencies
-echo -e "${YELLOW}[2/8] Installing dependencies...${NC}"
+echo -e "${YELLOW}[2/9] Installing dependencies...${NC}"
 sudo apt install -y python3 python3-pip python3-venv nginx postgresql postgresql-contrib certbot python3-certbot-nginx git ufw
 
 # Step 3: Configure Firewall
