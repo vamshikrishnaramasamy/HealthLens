@@ -278,6 +278,38 @@ class APIService {
         }
     }
     
+    func scanFood(image: UIImage) async throws -> FoodNutrition {
+        let url = URL(string: "\(baseURL)/scan/food")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = token {
+            request.addValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        
+        guard let imageData = image.jpegData(compressionQuality: 0.8) else {
+            throw APIError.serverError("Could not process image")
+        }
+        
+        let base64Image = imageData.base64EncodedString()
+        let body = ["image": "data:image/jpeg;base64,\(base64Image)"]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        
+        let (data, response) = try await URLSession.shared.data(for: request)
+        
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw APIError.invalidResponse
+        }
+        
+        if httpResponse.statusCode == 200 {
+            let result = try JSONDecoder().decode(FoodScanResponse.self, from: data)
+            return result.food
+        } else {
+            let error = try? JSONDecoder().decode(ErrorResponse.self, from: data)
+            throw APIError.serverError(error?.error ?? "Food scan failed: \(httpResponse.statusCode)")
+        }
+    }
+    
     func addMedication(name: String, dosage: String, frequency: String, time_slots: String, instructions: String?) async throws {
         let url = URL(string: "\(baseURL)/medications")!
         var request = URLRequest(url: url)

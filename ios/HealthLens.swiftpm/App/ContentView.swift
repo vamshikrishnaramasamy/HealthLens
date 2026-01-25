@@ -116,6 +116,11 @@ struct MainTabView: View {
                     Label("Scan", systemImage: "camera.fill")
                 }
             
+            NutritionView()
+                .tabItem {
+                    Label("Nutrition", systemImage: "leaf.fill")
+                }
+            
             FamilyView()
                 .tabItem {
                     Label("Family", systemImage: "person.2.fill")
