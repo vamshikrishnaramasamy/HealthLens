@@ -13,8 +13,12 @@ def get_adherence_stats(current_user):
     start_date = (datetime.now(timezone.utc) - timedelta(days=days)).date()
     
     # === USER STATS ===
+    today = datetime.now(timezone.utc).date()
+    
+    # === USER STATS ===
     now = datetime.now(timezone.utc)
     current_date = now.date()
+    current_time_str = now.strftime('%H:%M')
     
     # Count ALL dose tracking records in the date range
     # This includes: past dates, today's past times, and any taken doses

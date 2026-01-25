@@ -102,34 +102,54 @@ class APIService {
     
     func exchangeGoogleCode(code: String, redirectURI: String) async throws -> (String, UserProfile) {
         let url = URL(string: "\(baseURL)/auth/google/callback")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         
         let body: [String: String] = [
             "code": code,
             "redirect_uri": redirectURI
         ]
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let bodyData = try JSONSerialization.data(withJSONObject: body)
         
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            
-            guard let httpResponse = response as? HTTPURLResponse else {
-                throw APIError.invalidResponse
+        // Retry logic for transient network failures
+        let maxRetries = 3
+        var lastError: Error?
+        
+        for attempt in 1...maxRetries {
+            do {
+                var request = URLRequest(url: url)
+                request.httpMethod = "POST"
+                request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = bodyData
+                request.timeoutInterval = 30 // 30 second timeout
+                
+                let (data, response) = try await URLSession.shared.data(for: request)
+                
+                guard let httpResponse = response as? HTTPURLResponse else {
+                    throw APIError.invalidResponse
+                }
+                
+                if httpResponse.statusCode == 200 || httpResponse.statusCode == 201 {
+                    let result = try JSONDecoder().decode(LoginResponse.self, from: data)
+                    return (result.token, result.user)
+                } else {
+                    let error = try? JSONDecoder().decode(ErrorResponse.self, from: data)
+                    throw APIError.serverError(error?.error ?? "Token exchange failed")
+                }
+            } catch let error as APIError {
+                // Don't retry API errors (server responded with error)
+                throw error
+            } catch {
+                print("Google Token Exchange Error (attempt \(attempt)/\(maxRetries)): \(error)")
+                lastError = error
+                
+                // Wait before retrying (except on last attempt)
+                if attempt < maxRetries {
+                    try await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
+                }
             }
-            
-            if httpResponse.statusCode == 200 || httpResponse.statusCode == 201 {
-                let result = try JSONDecoder().decode(LoginResponse.self, from: data)
-                return (result.token, result.user)
-            } else {
-                let error = try? JSONDecoder().decode(ErrorResponse.self, from: data)
-                throw APIError.serverError(error?.error ?? "Token exchange failed")
-            }
-        } catch {
-            print("Google Token Exchange Error: \(error)")
-            throw APIError.serverError("Token Exchange: \(error.localizedDescription)")
         }
+        
+        // All retries exhausted
+        throw APIError.serverError("Connection failed. Please check your internet connection and try again.")
     }
     
     func fetchMedications() async throws -> [Medication] {

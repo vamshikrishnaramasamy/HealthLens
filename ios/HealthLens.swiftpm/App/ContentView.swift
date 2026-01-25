@@ -3,14 +3,20 @@ import SwiftUI
 struct ContentView: View {
     @ObservedObject var session = SessionManager.shared
     @State private var isOnboarding = false // Set to false if you want to skip onboarding for now
+    @State private var showTerms = !UserDefaults.standard.bool(forKey: "hasAcceptedTerms")
     
     var body: some View {
-        if !session.isAuthenticated {
-            LoginView()
-        } else if isOnboarding {
-            OnboardingView(isOnboarding: $isOnboarding)
-        } else {
-            MainTabView()
+        Group {
+            if !session.isAuthenticated {
+                LoginView()
+            } else if isOnboarding {
+                OnboardingView(isOnboarding: $isOnboarding)
+            } else {
+                MainTabView()
+            }
+        }
+        .fullScreenCover(isPresented: $showTerms) {
+            TermsAcceptanceView(isPresented: $showTerms)
         }
     }
 }

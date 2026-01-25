@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify, current_app
+from flask import Blueprint, request, jsonify, current_app, redirect
 from models import db, SharedUser, User
 from utils import token_required, generate_confirmation_token, is_valid_email
 from services import send_caregiver_invitation, EMAIL_ENABLED
@@ -64,7 +64,9 @@ def add_caregiver(current_user):
         
         # Send invitation email
         if EMAIL_ENABLED:
-            confirmation_url = f"{request.host_url}api/sharing/confirm/{confirmation_token}"
+            # Use production URL
+            base_url = "https://healthlens.duckdns.org"
+            confirmation_url = f"{base_url}/api/sharing/confirm/{confirmation_token}"
             send_caregiver_invitation(email, current_user.name, confirmation_url)
         
         return jsonify({
@@ -103,17 +105,17 @@ def confirm_caregiver(token):
     caregiver = SharedUser.query.filter_by(confirmation_token=token).first()
     
     if not caregiver:
-        return jsonify({'error': 'Invalid confirmation token'}), 404
+        return "Invalid confirmation token", 404
     
     if caregiver.confirmed:
-        return jsonify({'message': 'Invitation already accepted'})
+        return redirect("https://healthlens.duckdns.org/verified.html?status=already_confirmed")
     
     try:
         caregiver.confirmed = True
         caregiver.confirmation_token = None
         db.session.commit()
         
-        return jsonify({'message': 'Caregiver invitation accepted'})
+        return redirect("https://healthlens.duckdns.org/verified.html?status=success")
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 500

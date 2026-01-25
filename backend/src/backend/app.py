@@ -83,6 +83,11 @@ def create_app():
     def serve_dashboard():
         website_dir = os.path.join(project_root, 'website')
         return send_from_directory(website_dir, 'dashboard.html')
+
+    @app.route('/verified.html')
+    def serve_verified():
+        website_dir = os.path.join(project_root, 'website')
+        return send_from_directory(website_dir, 'verified.html')
     
     @app.route('/manifest.json')
     def serve_manifest():

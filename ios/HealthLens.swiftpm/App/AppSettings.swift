@@ -7,10 +7,10 @@ class AppSettings: ObservableObject {
     // API CONFIGURATION
     // ============================================
     // Set to true when deploying to production
-    static let isProduction = false
+    static let isProduction = true
     
-    // Production URL (your Railway deployment)
-    static let productionURL = "https://healthlens-production.up.railway.app"
+    // Production URL (Oracle Cloud VPS)
+    static let productionURL = "https://healthlens.duckdns.org"
     
     // Local development URL (your Mac's IP)
     static let localURL = "http://192.168.1.65:5001"

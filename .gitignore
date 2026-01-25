@@ -68,3 +68,5 @@ node_modules/
 *.key
 *.pem
 secrets/
+*.zip
+client_secret_*.json

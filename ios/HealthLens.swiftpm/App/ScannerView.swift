@@ -9,12 +9,13 @@ struct ScannerView: View {
     @State private var selectedImage: UIImage? = nil
     @State private var showAlert = false
     @State private var alertMessage = ""
-    @State private var scanLineOffset: CGFloat = -150
+    @State private var scanBarAtTop = true
     @State private var showCamera = false
     
     var body: some View {
         NavigationView {
-            VStack(spacing: 30) {
+            ScrollView {
+                VStack(spacing: 30) {
                 Text("Scan Your Medication")
                     .font(.title)
                     .fontWeight(.bold)
@@ -23,49 +24,48 @@ struct ScannerView: View {
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-                
-                ZStack {
-                    RoundedRectangle(cornerRadius: 24)
-                        .fill(Color.black.opacity(0.05))
-                        .frame(height: 300)
-                    
-                    if let image = selectedImage {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(height: 300)
-                            .cornerRadius(24)
-                            .clipped()
-                    } else {
-                        VStack(spacing: 15) {
-                            Image(systemName: "camera.viewfinder")
-                                .font(.system(size: 60))
-                                .foregroundColor(.purple)
-                            Text("No Image Selected")
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    
-                    if isScanning {
-                        RoundedRectangle(cornerRadius: 24)
-                            .stroke(Color.purple, lineWidth: 2)
-                            .overlay(
-                                GeometryReader { geo in
-                                    Rectangle()
-                                        .fill(LinearGradient(colors: [.clear, .purple.opacity(0.5), .clear], startPoint: .top, endPoint: .bottom))
-                                        .frame(height: 50)
-                                        .offset(y: scanLineOffset)
-                                        .onAppear {
-                                            withAnimation(Animation.linear(duration: 2.0).repeatForever(autoreverses: true)) {
-                                                scanLineOffset = 150
-                                            }
+                if let image = selectedImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .cornerRadius(12)
+                        .shadow(radius: 5)
+                        .overlay(
+                            Group {
+                                if isScanning {
+                                    ZStack {
+                                        Color.black.opacity(0.4)
+                                        VStack(spacing: 15) {
+                                            ProgressView()
+                                                .scaleEffect(1.5)
+                                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                            Text("Analyzing...")
+                                                .foregroundColor(.white)
+                                                .font(.headline)
                                         }
+                                    }
+                                    .cornerRadius(12)
                                 }
-                            )
-                    }
+                            }
+                        )
+                        .padding(.horizontal)
+                } else {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color(UIColor.secondarySystemBackground))
+                        .frame(height: 250)
+                        .overlay(
+                            VStack(spacing: 12) {
+                                Image(systemName: "camera")
+                                    .font(.system(size: 40))
+                                    .foregroundColor(.secondary)
+                                Text("No Image Selected")
+                                    .foregroundColor(.secondary)
+                            }
+                        )
+                        .padding(.horizontal)
                 }
-                .padding(.horizontal)
+
+
                 
                 // Two rows of buttons
                 VStack(spacing: 12) {
@@ -73,7 +73,10 @@ struct ScannerView: View {
                         // Take Photo Button
                         Button(action: {
                             HapticManager.shared.lightImpact()
-                            showCamera = true
+                            // Delay slightly to allow button animation to finish and prevent UI freeze
+                            DispatchQueue.main.async {
+                                showCamera = true
+                            }
                         }) {
                             Label("Take Photo", systemImage: "camera.fill")
                                 .font(.headline)
@@ -115,7 +118,9 @@ struct ScannerView: View {
                 
                 Spacer()
             }
-            .navigationTitle("AI Scanner")
+            .padding(.bottom, 20)
+        }
+        .navigationTitle("AI Scanner")
             .onChange(of: selectedItem) { newItem in
                 Task {
                     if let data = try? await newItem?.loadTransferable(type: Data.self),
@@ -134,16 +139,19 @@ struct ScannerView: View {
                     ScanResultView(medication: result)
                 }
             }
-            .sheet(isPresented: $showCamera) {
+            .fullScreenCover(isPresented: $showCamera) {
                 CameraPicker(image: $selectedImage)
+                    .ignoresSafeArea()
             }
         }
     }
     
+
+    
     func startScan() {
         guard let image = selectedImage else { return }
         isScanning = true
-        scanLineOffset = -150
+        scanBarAtTop = true
         
         Task {
             do {
@@ -279,6 +287,18 @@ struct ScanResultView: View {
                     .shadow(color: .black.opacity(0.05), radius: 10)
                     .padding(.horizontal)
                 }
+                
+                VStack(spacing: 5) {
+                    Text("AI can make mistakes.")
+                        .font(.caption)
+                        .fontWeight(.bold)
+                    Text("Always verify medication details with a medical professional.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 10)
                 
                 Button(action: {
                     HapticManager.shared.lightImpact()

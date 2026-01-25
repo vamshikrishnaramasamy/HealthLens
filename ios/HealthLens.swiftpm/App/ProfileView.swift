@@ -36,11 +36,11 @@ struct ProfileView: View {
                     NavigationLink(destination: EmergencyContactsView()) {
                         Label("Emergency Contacts", systemImage: "phone.circle.fill")
                     }
-                    NavigationLink(destination: Text("Medical History")) {
-                        Label("Medical History", systemImage: "doc.text.fill")
+                    NavigationLink(destination: MedicalHistoryView()) {
+                        Label("Medical History", systemImage: "heart.text.square.fill")
                     }
-                    NavigationLink(destination: Text("Pharmacy Info")) {
-                        Label("Pharmacy Info", systemImage: "cross.case.fill")
+                    NavigationLink(destination: PharmacyInsuranceView()) {
+                        Label("Pharmacy & Insurance", systemImage: "cross.case.fill")
                     }
                 }
                 
@@ -87,8 +87,8 @@ struct ProfileView: View {
                     Toggle(isOn: $appSettings.isDarkMode) {
                         Label("Dark Mode", systemImage: "moon.fill")
                     }
-                    NavigationLink(destination: Text("Privacy Policy")) {
-                        Label("Privacy & Security", systemImage: "shield.fill")
+                    NavigationLink(destination: LegalView()) {
+                        Label("Legal & Disclaimers", systemImage: "exclamationmark.shield.fill")
                     }
                 }
                 

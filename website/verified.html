@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Verified - Health Lens</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+        }
+    </style>
+    <script>
+        // Check for URL parameters
+        window.onload = function () {
+            const urlParams = new URLSearchParams(window.location.search);
+            const status = urlParams.get('status');
+
+            const title = document.getElementById('status-title');
+            const message = document.getElementById('status-message');
+            const icon = document.getElementById('status-icon');
+
+            if (status === 'already_confirmed') {
+                title.textContent = 'Already Verified';
+                message.textContent = 'This email address has already been verified. You can continue to use the app.';
+                icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>';
+                document.getElementById('icon-bg').className = 'w-24 h-24 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6';
+            } else if (status === 'error') {
+                title.textContent = 'Verification Failed';
+                message.textContent = 'We could not verify your email. The link may be invalid or expired.';
+                icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>';
+                document.getElementById('icon-bg').className = 'w-24 h-24 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6';
+            }
+        }
+    </script>
+</head>
+
+<body class="bg-gray-50 flex items-center justify-center min-h-screen p-4">
+
+    <div class="bg-white rounded-3xl shadow-xl p-8 max-w-md w-full text-center">
+        <div id="icon-bg" class="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+            <div id="status-icon">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 text-green-600" fill="none" viewBox="0 0 24 24"
+                    stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+            </div>
+        </div>
+
+        <h1 id="status-title" class="text-3xl font-bold text-gray-900 mb-2">Email Verified!</h1>
+        <p id="status-message" class="text-gray-500 mb-8">
+            Thank you for verifying your email address. Your account is linked and ready.
+        </p>
+
+        <a href="/"
+            class="block w-full py-4 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl shadow-lg transition-transform hover:scale-[1.02]">
+            Continue to App
+        </a>
+    </div>
+
+</body>
+
+</html>

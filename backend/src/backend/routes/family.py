@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify, current_app
+from flask import Blueprint, request, jsonify, current_app, redirect
 import os
 import json
 from datetime import datetime, timedelta, timezone
@@ -126,11 +126,35 @@ def add_family_member(current_user):
         )
         
         db.session.add(member)
+
+        # Create reciprocal member for target user (add current user to their family)
+        # This ensures bidirectional visibility
+        reciprocal = FamilyMember.query.filter_by(
+            user_id=target_user.id,
+            email=current_user.email,
+            active=True
+        ).first()
+
+        if not reciprocal:
+            print(f"DEBUG: Creating reciprocal family connection for {target_user.email}")
+            reciprocal = FamilyMember(
+                user_id=target_user.id,
+                name=current_user.name,
+                email=current_user.email,
+                age=0, # Default/Unknown
+                relationship="Caregiver",
+                avatar="🛡️",
+                confirmation_token=None,
+                email_confirmed=True, # Implicitly confirmed
+                connection_completed=True
+            )
+            db.session.add(reciprocal)
+
         db.session.commit()
         
         # Send confirmation email
         email_sent = False
-        base_url = os.environ.get('SERVER_URL', request.host_url).rstrip('/')
+        base_url = "https://healthlens.duckdns.org"
         confirmation_url = f"{base_url}/api/family/confirm/{confirmation_token}"
         
         if EMAIL_ENABLED:
@@ -415,7 +439,7 @@ def confirm_family_member(token):
     print(f"DEBUG: Found member {member.name}, email_confirmed={member.email_confirmed}")
     
     if member.email_confirmed:
-        return jsonify({'message': 'Email already confirmed'})
+        return redirect("https://healthlens.duckdns.org/verified.html?status=already_confirmed")
     
     try:
         member.email_confirmed = True
@@ -423,7 +447,7 @@ def confirm_family_member(token):
         db.session.commit()
         
         print(f"DEBUG: Email confirmed successfully for {member.name}")
-        return jsonify({'message': 'Email confirmed successfully'})
+        return redirect("https://healthlens.duckdns.org/verified.html?status=success")
     except Exception as e:
         print(f"ERROR: Failed to confirm email: {e}")
         db.session.rollback()
@@ -500,7 +524,7 @@ def resend_confirmation(current_user, member_id):
             db.session.commit()
         
         if EMAIL_ENABLED:
-            base_url = os.environ.get('SERVER_URL', request.host_url).rstrip('/')
+            base_url = "https://healthlens.duckdns.org"
             confirmation_url = f"{base_url}/api/family/confirm/{member.confirmation_token}"
             send_confirmation_email(member.email, member.name, confirmation_url)
             return jsonify({'message': 'Confirmation email sent'})
@@ -571,6 +595,28 @@ def complete_family_connection(current_user):
         # Complete the connection
         member.connection_completed = True
         
+        # Create reciprocal member for target user (add current user to their family)
+        reciprocal = FamilyMember.query.filter_by(
+            user_id=target_user.id,
+            email=current_user.email,
+            active=True
+        ).first()
+
+        if not reciprocal:
+            print(f"DEBUG: Creating reciprocal family connection for {target_user.email}")
+            reciprocal = FamilyMember(
+                user_id=target_user.id,
+                name=current_user.name,
+                email=current_user.email,
+                age=0,
+                relationship="Caregiver",
+                avatar="🛡️",
+                confirmation_token=None,
+                email_confirmed=True,
+                connection_completed=True
+            )
+            db.session.add(reciprocal)
+
         db.session.commit()
         
         print(f"DEBUG: Connection completed successfully for member {member.name}")

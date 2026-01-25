@@ -2,7 +2,7 @@ from flask import Blueprint, request, jsonify
 import base64
 import io
 from PIL import Image
-from services import identify_pill_with_gemini, analyze_prescription_with_gemini, check_drug_interactions
+from services import identify_pill_with_gemini, analyze_prescription_with_gemini, check_drug_interactions, analyze_food_with_gemini
 from models import Medication
 from utils import token_required
 
@@ -146,5 +146,48 @@ def scan_prescription(current_user):
         return jsonify(result)
         
     except Exception as e:
-        print(f"[X] Prescription scan failed: {str(e)}")
+        print(f"❌ Prescription scan failed: {str(e)}")
         return jsonify({'error': f'Prescription scan failed: {str(e)}'}), 500
+
+
+@scanner_bp.route('/food', methods=['POST'])
+@token_required
+def scan_food(current_user):
+    """Scan food and get detailed nutrition information using AI"""
+    print(f"🍎 Food scan request from user: {current_user.email}")
+    
+    data = request.get_json()
+    
+    if not data or not data.get('image'):
+        print("❌ No image data provided")
+        return jsonify({'error': 'Image data required'}), 400
+    
+    try:
+        # Decode base64 image
+        image_data = data['image']
+        if ',' in image_data:
+            image_data = image_data.split(',')[1]
+        
+        image_bytes = base64.b64decode(image_data)
+        print(f"📷 Image decoded, size: {len(image_bytes)} bytes")
+        
+        # Validate image
+        try:
+            img = Image.open(io.BytesIO(image_bytes))
+            img.verify()
+            print(f"✅ Image validated: {img.format} {img.size if hasattr(img, 'size') else 'unknown size'}")
+        except Exception as e:
+            print(f"❌ Invalid image format: {e}")
+            return jsonify({'error': 'Invalid image format'}), 400
+        
+        # Analyze food with AI
+        print("🍽️ Starting food nutrition analysis...")
+        result = analyze_food_with_gemini(image_bytes)
+        print(f"📊 Analysis complete: {result.get('food', {}).get('food_name', 'Unknown')}")
+        
+        print(f"📤 Returning result: {result}")
+        return jsonify(result)
+        
+    except Exception as e:
+        print(f"❌ Food scan failed: {str(e)}")
+        return jsonify({'error': f'Food scan failed: {str(e)}'}), 500
