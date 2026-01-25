@@ -5,13 +5,14 @@ Flask-CORS==4.0.0
 Werkzeug==3.0.1
 
 # Database
-psycopg2-binary==2.9.9
+psycopg[binary]
+
 
 # Authentication & Security
 PyJWT==2.8.0
 
 # AI & Image Processing
-google-generativeai==0.3.2
+google-generativeai>=0.8.0
 Pillow>=10.3.0
 
 # HTTP Requests (for tests)

@@ -35,10 +35,10 @@ def create_dose_tracking_records(medication, days_ahead=7):
                     db.session.add(dose_record)
         
         db.session.commit()
-        print(f"✅ Created dose tracking records for {medication.name}")
+        print(f"[OK] Created dose tracking records for {medication.name}")
         
     except Exception as e:
-        print(f"❌ Error creating dose tracking records: {e}")
+        print(f"[X] Error creating dose tracking records: {e}")
         db.session.rollback()
 
 def ensure_dose_tracking_for_all_medications(user_id):
@@ -50,7 +50,7 @@ def ensure_dose_tracking_for_all_medications(user_id):
             create_dose_tracking_records(medication)
             
     except Exception as e:
-        print(f"❌ Error ensuring dose tracking: {e}")
+        print(f"[X] Error ensuring dose tracking: {e}")
 
 @medications_bp.route('', methods=['GET'])
 @token_required

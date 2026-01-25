@@ -14,28 +14,28 @@ if GEMINI_API_KEY:
         # Try available model names in order of preference
         # Use the exact same model as in the backup that was working
         model = genai.GenerativeModel('gemini-2.5-flash')
-        print(f"✓ Using Gemini model: gemini-2.5-flash")
+        print(f"[OK] Using Gemini model: gemini-2.5-flash")
         
         if model:
             GEMINI_ENABLED = True
-            print("✓ Gemini AI initialized successfully")
+            print("[OK] Gemini AI initialized successfully")
         else:
-            print("❌ No Gemini models available")
+            print("[X] No Gemini models available")
             model = None
     except Exception as e:
-        print(f"⚠ Gemini API not initialized: {e}")
-        print("⚠ Running in demo mode")
+        print(f"[!] Gemini API not initialized: {e}")
+        print("[!] Running in demo mode")
         model = None
 else:
-    print("⚠ GEMINI_API_KEY not set - running in demo mode")
+    print("[!] GEMINI_API_KEY not set - running in demo mode")
     model = None
 
 def identify_pill_with_gemini(image_bytes):
     """Identify a pill using Gemini AI"""
-    print(f"🤖 identify_pill_with_gemini called, GEMINI_ENABLED: {GEMINI_ENABLED}, model: {model is not None}")
+    print(f"[AI] identify_pill_with_gemini called, GEMINI_ENABLED: {GEMINI_ENABLED}, model: {model is not None}")
     
     if not GEMINI_ENABLED or not model:
-        print("⚠️ Running in demo mode - Gemini AI not available")
+        print("[!] Running in demo mode - Gemini AI not available")
         
         # Demo mode - return varied sample data based on image size
         import random
@@ -71,7 +71,7 @@ def identify_pill_with_gemini(image_bytes):
         
         # Select a random demo pill
         selected_pill = random.choice(demo_pills)
-        print(f"🎭 Demo mode returning: {selected_pill['name']}")
+        print(f"[DEMO] Demo mode returning: {selected_pill['name']}")
         
         return {
             'pill': {
@@ -127,10 +127,10 @@ def identify_pill_with_gemini(image_bytes):
                 response_text = response_text.replace('```', '').strip()
             
             result = json.loads(response_text)
-            print(f"✅ AI identified: {result.get('name', 'Unknown')} with confidence {result.get('confidence', 0)}")
+            print(f"[OK] AI identified: {result.get('name', 'Unknown')} with confidence {result.get('confidence', 0)}")
             
         except json.JSONDecodeError as e:
-            print(f"⚠️ JSON parsing failed, trying to extract from text response")
+            print(f"[!] JSON parsing failed, trying to extract from text response")
             print(f"Raw response: {response.text}")
             
             # Try to extract information from non-JSON response
@@ -208,10 +208,10 @@ def identify_pill_with_gemini(image_bytes):
 
 def get_pill_info_by_name(pill_name):
     """Get pill information by name using Gemini AI"""
-    print(f"🔍 Getting pill info for: {pill_name}, GEMINI_ENABLED: {GEMINI_ENABLED}")
+    print(f"[?] Getting pill info for: {pill_name}, GEMINI_ENABLED: {GEMINI_ENABLED}")
     
     if not GEMINI_ENABLED or not model:
-        print("⚠️ Running in demo mode - Gemini AI not available")
+        print("[!] Running in demo mode - Gemini AI not available")
         
         # Check if it's in our database first
         for pill_id, data in PILL_DATABASE.items():
@@ -279,10 +279,10 @@ def get_pill_info_by_name(pill_name):
                 response_text = response_text.replace('```', '').strip()
             
             result = json.loads(response_text)
-            print(f"✅ AI found info for: {result.get('name', 'Unknown')}")
+            print(f"[OK] AI found info for: {result.get('name', 'Unknown')}")
             
         except json.JSONDecodeError as e:
-            print(f"⚠️ JSON parsing failed for pill name search")
+            print(f"[!] JSON parsing failed for pill name search")
             result = {
                 'name': pill_name,
                 'dosage': 'See packaging',
@@ -330,11 +330,11 @@ def get_pill_info_by_name(pill_name):
 
 def analyze_prescription_with_gemini(image_bytes):
     """Analyze a prescription using Gemini AI"""
-    print(f"🔍 Analyzing prescription - GEMINI_ENABLED: {GEMINI_ENABLED}, model: {model is not None}")
+    print(f"[?] Analyzing prescription - GEMINI_ENABLED: {GEMINI_ENABLED}, model: {model is not None}")
     
     if not GEMINI_ENABLED or not model:
         # Demo mode - return sample data
-        print("📋 Running in demo mode - returning sample medications")
+        print("[DEMO] Running in demo mode - returning sample medications")
         return [
             {
                 'name': 'Lisinopril',
@@ -375,7 +375,7 @@ def analyze_prescription_with_gemini(image_bytes):
         ]
     
     try:
-        print("🤖 Using Gemini AI for prescription analysis")
+        print("[AI] Using Gemini AI for prescription analysis")
         # Convert image bytes to base64
         image_b64 = base64.b64encode(image_bytes).decode('utf-8')
         
@@ -431,7 +431,7 @@ def analyze_prescription_with_gemini(image_bytes):
         }
         
         response = model.generate_content([prompt, image_part])
-        print(f"🤖 Gemini response: {response.text[:200]}...")
+        print(f"[AI] Gemini response: {response.text[:200]}...")
         
         # Parse the JSON response
         try:
@@ -456,16 +456,16 @@ def analyze_prescription_with_gemini(image_bytes):
                 else:
                     medications = []
             
-            print(f"✅ Successfully parsed {len(medications)} medications")
+            print(f"[OK] Successfully parsed {len(medications)} medications")
             return medications
             
         except json.JSONDecodeError as e:
-            print(f"❌ JSON parsing failed: {e}")
+            print(f"[X] JSON parsing failed: {e}")
             print(f"Raw response: {response.text}")
             # Try to extract medications from text response
             medications = []
             return medications
         
     except Exception as e:
-        print(f"❌ Gemini AI prescription analysis error: {e}")
+        print(f"[X] Gemini AI prescription analysis error: {e}")
         return []

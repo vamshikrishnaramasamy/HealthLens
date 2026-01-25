@@ -12,12 +12,12 @@ scanner_bp = Blueprint('scanner', __name__)
 @token_required
 def scan_pill(current_user):
     """Scan and identify a pill using AI"""
-    print(f"🔍 Pill scan request from user: {current_user.email}")
+    print(f"[?] Pill scan request from user: {current_user.email}")
     
     data = request.get_json()
     
     if not data or not data.get('image'):
-        print("❌ No image data provided")
+        print("[X] No image data provided")
         return jsonify({'error': 'Image data required'}), 400
     
     try:
@@ -27,21 +27,21 @@ def scan_pill(current_user):
             image_data = image_data.split(',')[1]
         
         image_bytes = base64.b64decode(image_data)
-        print(f"📷 Image decoded, size: {len(image_bytes)} bytes")
+        print(f"[IMG] Image decoded, size: {len(image_bytes)} bytes")
         
         # Validate image
         try:
             img = Image.open(io.BytesIO(image_bytes))
             img.verify()
-            print(f"✅ Image validated: {img.format} {img.size if hasattr(img, 'size') else 'unknown size'}")
+            print(f"[OK] Image validated: {img.format} {img.size if hasattr(img, 'size') else 'unknown size'}")
         except Exception as e:
-            print(f"❌ Invalid image format: {e}")
+            print(f"[X] Invalid image format: {e}")
             return jsonify({'error': 'Invalid image format'}), 400
         
         # Identify pill with AI
-        print("🤖 Starting AI identification...")
+        print("[AI] Starting AI identification...")
         result = identify_pill_with_gemini(image_bytes)
-        print(f"🎯 AI result: {result}")
+        print(f"[*] AI result: {result}")
         
         # Check for drug interactions with current medications
         user_medications = Medication.query.filter_by(user_id=current_user.id, active=True).all()
@@ -53,33 +53,33 @@ def scan_pill(current_user):
         interactions = check_drug_interactions(med_names)
         result['interactions'] = interactions
         
-        print(f"📤 Returning result: {result}")
+        print(f"[OUT] Returning result: {result}")
         return jsonify(result)
         
     except Exception as e:
-        print(f"💥 Scan error: {e}")
+        print(f"[X] Scan error: {e}")
         return jsonify({'error': f'Scan failed: {str(e)}'}), 500
 
 @scanner_bp.route('/pill-by-name', methods=['POST'])
 @token_required
 def scan_pill_by_name(current_user):
     """Search for pill information by name using AI"""
-    print(f"🔍 Pill name search request from user: {current_user.email}")
+    print(f"[?] Pill name search request from user: {current_user.email}")
     
     data = request.get_json()
     
     if not data or not data.get('pill_name'):
-        print("❌ No pill name provided")
+        print("[X] No pill name provided")
         return jsonify({'error': 'Pill name required'}), 400
     
     try:
         pill_name = data['pill_name'].strip()
-        print(f"💊 Searching for: {pill_name}")
+        print(f"[MED] Searching for: {pill_name}")
         
         # Use AI to get pill information by name
         from services import get_pill_info_by_name
         result = get_pill_info_by_name(pill_name)
-        print(f"🎯 AI result: {result}")
+        print(f"[*] AI result: {result}")
         
         # Check for drug interactions with current medications
         user_medications = Medication.query.filter_by(user_id=current_user.id, active=True).all()
@@ -91,23 +91,23 @@ def scan_pill_by_name(current_user):
         interactions = check_drug_interactions(med_names)
         result['interactions'] = interactions
         
-        print(f"📤 Returning result: {result}")
+        print(f"[OUT] Returning result: {result}")
         return jsonify(result)
         
     except Exception as e:
-        print(f"💥 Search error: {e}")
+        print(f"[X] Search error: {e}")
         return jsonify({'error': f'Search failed: {str(e)}'}), 500
 
 @scanner_bp.route('/prescription', methods=['POST'])
 @token_required
 def scan_prescription(current_user):
     """Scan and analyze a prescription using AI"""
-    print(f"📋 Prescription scan request from user: {current_user.email}")
+    print(f"[RX] Prescription scan request from user: {current_user.email}")
     
     data = request.get_json()
     
     if not data or not data.get('image'):
-        print("❌ No image data provided")
+        print("[X] No image data provided")
         return jsonify({'error': 'Image data required'}), 400
     
     try:
@@ -117,21 +117,21 @@ def scan_prescription(current_user):
             image_data = image_data.split(',')[1]
         
         image_bytes = base64.b64decode(image_data)
-        print(f"📷 Image decoded, size: {len(image_bytes)} bytes")
+        print(f"[IMG] Image decoded, size: {len(image_bytes)} bytes")
         
         # Validate image
         try:
             img = Image.open(io.BytesIO(image_bytes))
             img.verify()
-            print(f"✅ Image validated: {img.format} {img.size if hasattr(img, 'size') else 'unknown size'}")
+            print(f"[OK] Image validated: {img.format} {img.size if hasattr(img, 'size') else 'unknown size'}")
         except Exception as e:
-            print(f"❌ Invalid image format: {e}")
+            print(f"[X] Invalid image format: {e}")
             return jsonify({'error': 'Invalid image format'}), 400
         
         # Analyze prescription with AI
-        print("🔍 Starting prescription analysis...")
+        print("[?] Starting prescription analysis...")
         medications = analyze_prescription_with_gemini(image_bytes)
-        print(f"📊 Analysis complete: found {len(medications)} medications")
+        print(f"[*] Analysis complete: found {len(medications)} medications")
         
         # Add selection status to each medication
         for med in medications:
@@ -142,9 +142,9 @@ def scan_prescription(current_user):
             'count': len(medications)
         }
         
-        print(f"📤 Returning result: {result}")
+        print(f"[OUT] Returning result: {result}")
         return jsonify(result)
         
     except Exception as e:
-        print(f"❌ Prescription scan failed: {str(e)}")
+        print(f"[X] Prescription scan failed: {str(e)}")
         return jsonify({'error': f'Prescription scan failed: {str(e)}'}), 500

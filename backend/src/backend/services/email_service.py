@@ -31,11 +31,11 @@ def send_email(to_email, subject, html_body):
         server.send_message(msg)
         server.quit()
         
-        print(f"✓ Email sent to {to_email}")
+        print(f"[OK] Email sent to {to_email}")
         return True
         
     except Exception as e:
-        print(f"✗ Failed to send email to {to_email}: {e}")
+        print(f"[X] Failed to send email to {to_email}: {e}")
         return False
 
 def send_confirmation_email(to_email, name, confirmation_url):

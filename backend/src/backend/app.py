@@ -35,13 +35,13 @@ def create_app():
         if database_url.startswith('postgres://'):
             database_url = database_url.replace('postgres://', 'postgresql://', 1)
         app.config['SQLALCHEMY_DATABASE_URI'] = database_url
-        print(f"✓ Using PostgreSQL database")
+        print(f"[OK] Using PostgreSQL database")
     else:
         # Local development - use SQLite
         backend_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         db_path = os.path.join(backend_root, 'instance', 'healthlens.db')
         app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'
-        print(f"✓ Using SQLite database (local development)")
+        print(f"[OK] Using SQLite database (local development)")
     
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     
@@ -97,17 +97,17 @@ def create_app():
     # Create database tables
     with app.app_context():
         db.create_all()
-        print("✓ Database tables created")
+        print("[OK] Database tables created")
         
         # Start the medication scheduler
         if EMAIL_ENABLED:
             start_medication_scheduler(app)
-            print("✓ Medication scheduler started")
+            print("[OK] Medication scheduler started")
             
             # Register cleanup function
             atexit.register(stop_medication_scheduler)
         else:
-            print("⚠ Medication scheduler disabled (email not configured)")
+            print("[!] Medication scheduler disabled (email not configured)")
     
     return app
 
@@ -116,13 +116,13 @@ app = create_app()
 
 if __name__ == '__main__':
     print("\n" + "="*50)
-    print("🏥 Health Lens - AI Medication Management")
+    print("[*] Health Lens - AI Medication Management")
     print("="*50)
-    print(f"📧 Email Service: {'✓ Enabled' if EMAIL_ENABLED else '✗ Disabled (set SMTP_EMAIL)'}")
-    print(f"🤖 AI Service: {'✓ Enabled' if GEMINI_ENABLED else '✗ Demo Mode (set GEMINI_API_KEY)'}")
+    print(f"[*] Email Service: {'[OK] Enabled' if EMAIL_ENABLED else '[X] Disabled (set SMTP_EMAIL)'}")
+    print(f"[*] AI Service: {'[OK] Enabled' if GEMINI_ENABLED else '[X] Demo Mode (set GEMINI_API_KEY)'}")
     print("="*50)
-    print("🚀 Starting server...")
-    print("📱 Open http://localhost:5001 in your browser")
+    print("[*] Starting server...")
+    print("[*] Open http://localhost:5001 in your browser")
     print("="*50)
     
     # Run the app

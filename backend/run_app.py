@@ -10,10 +10,10 @@ from app import create_app
 
 if __name__ == '__main__':
     app = create_app()
-    print('🚀 Starting Health Lens Flask app...')
-    print('📱 Access your app at: http://localhost:5001')
-    print('💊 Your Ibuprofen should now show both doses without time restrictions!')
-    print('✨ Changes applied:')
+    print('[*] Starting Health Lens Flask app...')
+    print('[*] Access your app at: http://localhost:5001')
+    print('[*] Your Ibuprofen should now show both doses without time restrictions!')
+    print('[*] Changes applied:')
     print('   - Fixed multiple doses display (2 doses for Ibuprofen)')
     print('   - Removed time window restrictions')
     print('   - "Take Now" works at any time')

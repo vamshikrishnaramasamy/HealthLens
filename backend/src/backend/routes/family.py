@@ -138,12 +138,12 @@ def add_family_member(current_user):
             
             # If email failed to send, auto-confirm in dev mode
             if not email_sent:
-                print(f"⚠️ Email failed, auto-confirming family member {member.name} for dev mode")
+                print(f"[!] Email failed, auto-confirming family member {member.name} for dev mode")
                 member.email_confirmed = True
                 db.session.commit()
         else:
             # If email not configured, auto-confirm for dev mode
-            print(f"⚠️ Email not configured, auto-confirming family member {member.name} for dev mode")
+            print(f"[!] Email not configured, auto-confirming family member {member.name} for dev mode")
             member.email_confirmed = True
             db.session.commit()
         
