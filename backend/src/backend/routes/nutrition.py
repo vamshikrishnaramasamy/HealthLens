@@ -125,3 +125,77 @@ def get_daily_summary(current_user):
     except Exception as e:
         print(f"Error getting daily summary: {e}")
         return jsonify({'error': str(e)}), 500
+
+
+@nutrition_bp.route('/recommendations', methods=['GET'])
+@token_required
+def get_recommendations(current_user):
+    """Get AI meal recommendations based on remaining nutrition goals"""
+    from services import get_meal_recommendations
+    
+    date_str = request.args.get('date', datetime.now().strftime('%Y-%m-%d'))
+    
+    # Daily goals (could be personalized per user in the future)
+    daily_goals = {
+        'calories': 2000,
+        'protein': 50,
+        'carbohydrates': 250,
+        'fat': 65,
+        'fiber': 25
+    }
+    
+    try:
+        date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        
+        # Get today's nutrition entries
+        entries = NutritionEntry.query.filter(
+            NutritionEntry.user_id == current_user.id,
+            NutritionEntry.date == date
+        ).all()
+        
+        # Calculate consumed nutrition
+        consumed = {
+            'calories': sum(e.calories for e in entries),
+            'protein': sum(e.protein for e in entries),
+            'carbohydrates': sum(e.carbohydrates for e in entries),
+            'fat': sum(e.fat for e in entries),
+            'fiber': sum(e.fiber for e in entries)
+        }
+        
+        # Calculate remaining nutrition
+        remaining = {
+            'calories': max(0, daily_goals['calories'] - consumed['calories']),
+            'protein': max(0, daily_goals['protein'] - consumed['protein']),
+            'carbohydrates': max(0, daily_goals['carbohydrates'] - consumed['carbohydrates']),
+            'fat': max(0, daily_goals['fat'] - consumed['fat']),
+            'fiber': max(0, daily_goals['fiber'] - consumed['fiber'])
+        }
+        
+        # Get dietary preferences from query params
+        dietary_preferences = {
+            'vegetarian': request.args.get('vegetarian', 'false').lower() == 'true',
+            'vegan': request.args.get('vegan', 'false').lower() == 'true',
+            'gluten_free': request.args.get('gluten_free', 'false').lower() == 'true',
+            'dairy_free': request.args.get('dairy_free', 'false').lower() == 'true',
+            'low_carb': request.args.get('low_carb', 'false').lower() == 'true',
+            'high_protein': request.args.get('high_protein', 'false').lower() == 'true'
+        }
+        
+        # Get AI recommendations
+        result = get_meal_recommendations(remaining, dietary_preferences)
+        
+        return jsonify({
+            'date': date_str,
+            'daily_goals': daily_goals,
+            'consumed': consumed,
+            'remaining': remaining,
+            'recommendations': result.get('recommendations', []),
+            'remaining_after': result.get('remaining_after', {}),
+            'success': result.get('success', False),
+            'diagnostics': result.get('diagnostics', {})
+        })
+        
+    except Exception as e:
+        print(f"Error getting meal recommendations: {e}")
+        return jsonify({'error': str(e)}), 500
+

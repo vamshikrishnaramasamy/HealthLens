@@ -804,3 +804,307 @@ def analyze_food_with_gemini(image_bytes):
                 'note': f'Food analysis failed: {error_str}'
             }
         }
+
+
+def get_meal_recommendations(remaining_nutrition, dietary_preferences=None):
+    """Generate meal recommendations based on remaining nutritional needs using Gemini AI"""
+    print(f"[RECS] get_meal_recommendations called, GEMINI_ENABLED: {GEMINI_ENABLED}")
+    
+    if not GEMINI_ENABLED or not model:
+        print("[!] Running in demo mode - returning sample recommendations")
+        
+        # Demo mode - return sample recommendations based on remaining nutrition
+        calories_remaining = remaining_nutrition.get('calories', 1000)
+        protein_remaining = remaining_nutrition.get('protein', 50)
+        
+        demo_recommendations = []
+        
+        if calories_remaining > 600:
+            demo_recommendations.append({
+                'meal_name': 'Grilled Salmon with Quinoa',
+                'meal_type': 'Dinner',
+                'description': 'Omega-3 rich salmon fillet with protein-packed quinoa and steamed vegetables',
+                'estimated_nutrition': {
+                    'calories': 520,
+                    'protein': 42,
+                    'carbohydrates': 35,
+                    'fat': 22,
+                    'fiber': 6
+                },
+                'why_recommended': 'High in protein and healthy fats to meet your daily goals',
+                'prep_time': '25 mins',
+                'difficulty': 'Medium',
+                'servings': 2,
+                'ingredients': [
+                    {'item': 'Salmon fillet', 'amount': '2', 'unit': 'pieces (6 oz each)'},
+                    {'item': 'Quinoa', 'amount': '1', 'unit': 'cup'},
+                    {'item': 'Broccoli florets', 'amount': '2', 'unit': 'cups'},
+                    {'item': 'Olive oil', 'amount': '2', 'unit': 'tbsp'},
+                    {'item': 'Lemon', 'amount': '1', 'unit': 'whole'},
+                    {'item': 'Garlic cloves', 'amount': '2', 'unit': 'minced'},
+                    {'item': 'Salt and pepper', 'amount': '', 'unit': 'to taste'},
+                    {'item': 'Fresh dill', 'amount': '2', 'unit': 'tbsp chopped'}
+                ],
+                'equipment': ['Grill pan or skillet', 'Medium saucepan', 'Steamer basket'],
+                'recipe_steps': [
+                    'Rinse quinoa and cook in 2 cups water for 15 minutes until fluffy.',
+                    'Pat salmon dry and season with salt, pepper, and minced garlic.',
+                    'Heat olive oil in grill pan over medium-high heat.',
+                    'Cook salmon 4-5 minutes per side until internal temp reaches 145°F.',
+                    'Steam broccoli for 5-6 minutes until tender-crisp.',
+                    'Squeeze lemon juice over salmon and garnish with fresh dill.',
+                    'Serve salmon over quinoa with broccoli on the side.'
+                ],
+                'tips': ['Let salmon rest for 2 minutes before serving', 'Add cherry tomatoes for extra color']
+            })
+        
+        if calories_remaining > 300:
+            demo_recommendations.append({
+                'meal_name': 'Greek Yogurt Protein Bowl',
+                'meal_type': 'Snack',
+                'description': 'Creamy Greek yogurt topped with berries, nuts, and honey',
+                'estimated_nutrition': {
+                    'calories': 280,
+                    'protein': 20,
+                    'carbohydrates': 28,
+                    'fat': 10,
+                    'fiber': 4
+                },
+                'why_recommended': 'Perfect protein-rich snack to bridge your nutrition gap',
+                'prep_time': '5 mins',
+                'difficulty': 'Easy',
+                'servings': 1,
+                'ingredients': [
+                    {'item': 'Greek yogurt (plain)', 'amount': '1', 'unit': 'cup'},
+                    {'item': 'Mixed berries', 'amount': '1/2', 'unit': 'cup'},
+                    {'item': 'Almonds', 'amount': '2', 'unit': 'tbsp sliced'},
+                    {'item': 'Honey', 'amount': '1', 'unit': 'tbsp'},
+                    {'item': 'Chia seeds', 'amount': '1', 'unit': 'tsp'},
+                    {'item': 'Granola', 'amount': '2', 'unit': 'tbsp'}
+                ],
+                'equipment': ['Bowl', 'Spoon'],
+                'recipe_steps': [
+                    'Add Greek yogurt to a bowl.',
+                    'Top with mixed berries.',
+                    'Sprinkle sliced almonds and chia seeds.',
+                    'Add granola for crunch.',
+                    'Drizzle honey over the top.',
+                    'Serve immediately and enjoy!'
+                ],
+                'tips': ['Use frozen berries for a colder treat', 'Add protein powder for extra protein']
+            })
+        
+        if protein_remaining > 30:
+            demo_recommendations.append({
+                'meal_name': 'Chicken Caesar Salad',
+                'meal_type': 'Lunch',
+                'description': 'Grilled chicken breast on crisp romaine with parmesan and light caesar dressing',
+                'estimated_nutrition': {
+                    'calories': 380,
+                    'protein': 35,
+                    'carbohydrates': 12,
+                    'fat': 18,
+                    'fiber': 3
+                },
+                'why_recommended': 'Lean protein source to help you reach your protein target',
+                'prep_time': '15 mins',
+                'difficulty': 'Easy',
+                'servings': 1,
+                'ingredients': [
+                    {'item': 'Chicken breast', 'amount': '6', 'unit': 'oz'},
+                    {'item': 'Romaine lettuce', 'amount': '3', 'unit': 'cups chopped'},
+                    {'item': 'Parmesan cheese', 'amount': '2', 'unit': 'tbsp shaved'},
+                    {'item': 'Caesar dressing (light)', 'amount': '2', 'unit': 'tbsp'},
+                    {'item': 'Croutons', 'amount': '1/4', 'unit': 'cup'},
+                    {'item': 'Lemon wedge', 'amount': '1', 'unit': 'piece'},
+                    {'item': 'Black pepper', 'amount': '', 'unit': 'to taste'}
+                ],
+                'equipment': ['Grill pan or skillet', 'Large salad bowl', 'Tongs'],
+                'recipe_steps': [
+                    'Season chicken breast with salt and pepper.',
+                    'Grill or pan-sear chicken for 6-7 minutes per side until cooked through.',
+                    'Let chicken rest for 3 minutes, then slice.',
+                    'Wash and chop romaine lettuce, place in bowl.',
+                    'Add sliced chicken on top of lettuce.',
+                    'Sprinkle with parmesan cheese and croutons.',
+                    'Drizzle caesar dressing and squeeze lemon.',
+                    'Toss gently and serve.'
+                ],
+                'tips': ['Use pre-cooked rotisserie chicken for faster prep', 'Make your own croutons with day-old bread']
+            })
+        
+        if len(demo_recommendations) == 0:
+            demo_recommendations.append({
+                'meal_name': 'Fresh Fruit Smoothie',
+                'meal_type': 'Snack',
+                'description': 'Blend of mixed berries, banana, and almond milk',
+                'estimated_nutrition': {
+                    'calories': 180,
+                    'protein': 4,
+                    'carbohydrates': 38,
+                    'fat': 2,
+                    'fiber': 5
+                },
+                'why_recommended': 'Light and nutritious way to get vitamins and antioxidants',
+                'prep_time': '5 mins',
+                'difficulty': 'Easy',
+                'servings': 1,
+                'ingredients': [
+                    {'item': 'Mixed berries (frozen)', 'amount': '1', 'unit': 'cup'},
+                    {'item': 'Banana', 'amount': '1', 'unit': 'medium'},
+                    {'item': 'Almond milk', 'amount': '1', 'unit': 'cup'},
+                    {'item': 'Honey', 'amount': '1', 'unit': 'tsp (optional)'},
+                    {'item': 'Ice cubes', 'amount': '4-5', 'unit': 'pieces'}
+                ],
+                'equipment': ['Blender', 'Glass'],
+                'recipe_steps': [
+                    'Add almond milk to blender first.',
+                    'Add frozen berries and banana.',
+                    'Add ice cubes for thickness.',
+                    'Blend on high for 30-45 seconds until smooth.',
+                    'Add honey if desired for extra sweetness.',
+                    'Pour into glass and enjoy immediately.'
+                ],
+                'tips': ['Use frozen banana for extra creaminess', 'Add spinach for hidden greens']
+            })
+        
+        return {
+            'success': True,
+            'recommendations': demo_recommendations[:3],
+            'remaining_after': {
+                'calories': max(0, calories_remaining - sum(r['estimated_nutrition']['calories'] for r in demo_recommendations[:3])),
+                'protein': max(0, protein_remaining - sum(r['estimated_nutrition']['protein'] for r in demo_recommendations[:3]))
+            },
+            'diagnostics': {
+                'method': 'Demo Mode',
+                'note': 'Set GEMINI_API_KEY for personalized AI recommendations'
+            }
+        }
+    
+    try:
+        preferences_text = ""
+        if dietary_preferences:
+            prefs = []
+            if dietary_preferences.get('vegetarian'):
+                prefs.append("vegetarian")
+            if dietary_preferences.get('vegan'):
+                prefs.append("vegan")
+            if dietary_preferences.get('gluten_free'):
+                prefs.append("gluten-free")
+            if dietary_preferences.get('dairy_free'):
+                prefs.append("dairy-free")
+            if dietary_preferences.get('low_carb'):
+                prefs.append("low-carb")
+            if dietary_preferences.get('high_protein'):
+                prefs.append("high-protein")
+            if prefs:
+                preferences_text = f"Dietary preferences: {', '.join(prefs)}"
+        
+        prompt = f"""
+        You are a nutrition advisor AI. Based on the user's remaining nutritional needs for the day, suggest 2-3 healthy meal recommendations.
+        
+        Remaining Nutrition Needed:
+        - Calories: {remaining_nutrition.get('calories', 0)} kcal
+        - Protein: {remaining_nutrition.get('protein', 0)}g
+        - Carbohydrates: {remaining_nutrition.get('carbohydrates', 0)}g
+        - Fat: {remaining_nutrition.get('fat', 0)}g
+        - Fiber: {remaining_nutrition.get('fiber', 0)}g
+        
+        {preferences_text}
+        
+        Return ONLY a valid JSON array with 2-3 meal recommendations in this exact format:
+        [
+            {{
+                "meal_name": "Name of the meal",
+                "meal_type": "Breakfast/Lunch/Dinner/Snack",
+                "description": "Brief appetizing description of the meal",
+                "estimated_nutrition": {{
+                    "calories": 400,
+                    "protein": 30,
+                    "carbohydrates": 40,
+                    "fat": 15,
+                    "fiber": 5
+                }},
+                "why_recommended": "Reason why this meal helps meet their goals",
+                "prep_time": "20 mins",
+                "difficulty": "Easy/Medium/Hard",
+                "servings": 1,
+                "ingredients": [
+                    {{"item": "Ingredient name", "amount": "quantity", "unit": "unit"}}
+                ],
+                "equipment": ["Pan", "Knife"],
+                "recipe_steps": [
+                    "Step 1...",
+                    "Step 2..."
+                ],
+                "tips": ["Tip 1..."]
+            }}
+        ]
+        
+        Guidelines:
+        - Recommend realistic, commonly available meals
+        - Ensure meals collectively help meet the remaining nutrition goals
+        - Include variety (different meal types if possible)
+        - Keep descriptions appetizing but concise
+        - Be accurate with nutrition estimates
+        - Provide clear, simple cooking instructions
+        
+        Return ONLY the JSON array, no other text.
+        """
+        
+        response = model.generate_content(prompt)
+        
+        try:
+            response_text = response.text.strip()
+            if response_text.startswith('```json'):
+                response_text = response_text.replace('```json', '').replace('```', '').strip()
+            elif response_text.startswith('```'):
+                response_text = response_text.replace('```', '').strip()
+            
+            recommendations = json.loads(response_text)
+            print(f"[OK] AI generated {len(recommendations)} meal recommendations")
+            
+            # Calculate remaining after recommendations
+            total_cals = sum(r['estimated_nutrition']['calories'] for r in recommendations)
+            total_protein = sum(r['estimated_nutrition']['protein'] for r in recommendations)
+            
+            return {
+                'success': True,
+                'recommendations': recommendations,
+                'remaining_after': {
+                    'calories': max(0, remaining_nutrition.get('calories', 0) - total_cals),
+                    'protein': max(0, remaining_nutrition.get('protein', 0) - total_protein)
+                },
+                'diagnostics': {
+                    'method': 'Gemini AI',
+                    'note': 'Personalized recommendations based on your nutrition goals'
+                }
+            }
+            
+        except json.JSONDecodeError as e:
+            print(f"[!] JSON parsing failed for recommendations: {e}")
+            return {
+                'success': False,
+                'recommendations': [],
+                'error': 'Could not parse AI recommendations',
+                'diagnostics': {
+                    'method': 'Error',
+                    'note': 'AI response parsing failed'
+                }
+            }
+            
+    except Exception as e:
+        error_str = str(e)
+        print(f"[X] Gemini AI meal recommendation error: {error_str}")
+        
+        # Fall back to demo mode on error
+        return get_meal_recommendations.__wrapped__(remaining_nutrition, dietary_preferences) if hasattr(get_meal_recommendations, '__wrapped__') else {
+            'success': False,
+            'recommendations': [],
+            'error': error_str,
+            'diagnostics': {
+                'method': 'Error',
+                'note': f'Recommendation failed: {error_str}'
+            }
+        }
+

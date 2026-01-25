@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Camera, History, TrendingUp } from 'lucide-react';
+import { Camera, History, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import FoodScanner from '../components/nutrition/FoodScanner';
 import NutritionHistory from '../components/nutrition/NutritionHistory';
+import MealRecommendations from '../components/nutrition/MealRecommendations';
 
 export default function NutritionPage() {
     const { darkMode } = useApp();
-    const [view, setView] = useState('scan'); // 'scan' or 'history'
+    const [view, setView] = useState('scan'); // 'scan', 'history', or 'recommendations'
 
     return (
         <div className="pb-24 animate-fade-in">
@@ -27,7 +28,7 @@ export default function NutritionPage() {
                         Nutrition Tracker
                     </h1>
                     <p className={`text-lg font-medium max-w-2xl mx-auto ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-                        Scan food to get instant nutrition info and track your daily intake
+                        Scan food, track intake, and get AI meal recommendations
                     </p>
                 </div>
             </div>
@@ -37,17 +38,27 @@ export default function NutritionPage() {
                 <div className={`rounded-full p-1 flex gap-1 ${darkMode ? 'bg-gray-800' : 'bg-gray-100'}`}>
                     <button
                         onClick={() => setView('scan')}
-                        className={`px-6 py-2 rounded-full font-semibold transition-all flex items-center gap-2 ${view === 'scan'
+                        className={`px-4 py-2 rounded-full font-semibold transition-all flex items-center gap-2 ${view === 'scan'
                             ? 'bg-gradient-to-r from-green-500 to-emerald-500 text-white shadow-lg'
                             : darkMode ? 'text-gray-300 hover:text-gray-100' : 'text-gray-600 hover:text-gray-800'
                             }`}
                     >
                         <Camera className="w-4 h-4" />
-                        Scan Food
+                        Scan
+                    </button>
+                    <button
+                        onClick={() => setView('recommendations')}
+                        className={`px-4 py-2 rounded-full font-semibold transition-all flex items-center gap-2 ${view === 'recommendations'
+                            ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg'
+                            : darkMode ? 'text-gray-300 hover:text-gray-100' : 'text-gray-600 hover:text-gray-800'
+                            }`}
+                    >
+                        <Sparkles className="w-4 h-4" />
+                        AI Meals
                     </button>
                     <button
                         onClick={() => setView('history')}
-                        className={`px-6 py-2 rounded-full font-semibold transition-all flex items-center gap-2 ${view === 'history'
+                        className={`px-4 py-2 rounded-full font-semibold transition-all flex items-center gap-2 ${view === 'history'
                             ? 'bg-gradient-to-r from-green-500 to-emerald-500 text-white shadow-lg'
                             : darkMode ? 'text-gray-300 hover:text-gray-100' : 'text-gray-600 hover:text-gray-800'
                             }`}
@@ -59,7 +70,9 @@ export default function NutritionPage() {
             </div>
 
             {/* Content */}
-            {view === 'scan' ? <FoodScanner /> : <NutritionHistory />}
+            {view === 'scan' && <FoodScanner />}
+            {view === 'recommendations' && <MealRecommendations />}
+            {view === 'history' && <NutritionHistory />}
         </div>
     );
 }

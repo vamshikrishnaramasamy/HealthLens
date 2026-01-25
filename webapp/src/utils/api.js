@@ -48,6 +48,13 @@ export const foodApi = {
     saveEntry: (data) => apiFetch('/nutrition/entry', { method: 'POST', body: JSON.stringify(data) }),
     deleteEntry: (id) => apiFetch(`/nutrition/entry/${id}`, { method: 'DELETE' }),
     getDailySummary: (date) => apiFetch(`/nutrition/summary?date=${date}`),
+    getRecommendations: (date, preferences = {}) => {
+        const params = new URLSearchParams({ date });
+        Object.entries(preferences).forEach(([key, val]) => {
+            if (val) params.append(key, 'true');
+        });
+        return apiFetch(`/nutrition/recommendations?${params.toString()}`);
+    },
 };
 
 // Stats API
