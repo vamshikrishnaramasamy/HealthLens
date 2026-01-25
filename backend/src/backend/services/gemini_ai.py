@@ -471,16 +471,16 @@ def analyze_prescription_with_gemini(image_bytes):
             return medications
         
     except Exception as e:
-        print(f"❌ Gemini AI prescription analysis error: {e}")
+        print(f"[X] Gemini AI prescription analysis error: {e}")
         return []
 
 
 def analyze_food_with_gemini(image_bytes):
     """Analyze food image and return detailed nutrition information using Gemini AI"""
-    print(f"🍎 analyze_food_with_gemini called, GEMINI_ENABLED: {GEMINI_ENABLED}, model: {model is not None}")
+    print(f"[FOOD] analyze_food_with_gemini called, GEMINI_ENABLED: {GEMINI_ENABLED}, model: {model is not None}")
     
     if not GEMINI_ENABLED or not model:
-        print("⚠️ Running in demo mode - Gemini AI not available")
+        print("[!] Running in demo mode - Gemini AI not available")
         
         # Demo mode - return sample food data
         import random
@@ -564,7 +564,7 @@ def analyze_food_with_gemini(image_bytes):
         ]
         
         selected_food = random.choice(demo_foods)
-        print(f"🎭 Demo mode returning: {selected_food['food_name']}")
+        print(f"[DEMO] Demo mode returning: {selected_food['food_name']}")
         
         return {
             'success': True,
@@ -657,7 +657,7 @@ def analyze_food_with_gemini(image_bytes):
                 response_text = response_text.replace('```', '').strip()
             
             result = json.loads(response_text)
-            print(f"✅ AI identified food: {result.get('food_name', 'Unknown')}")
+            print(f"[OK] AI identified food: {result.get('food_name', 'Unknown')}")
             
             return {
                 'success': True,
@@ -670,7 +670,7 @@ def analyze_food_with_gemini(image_bytes):
             }
             
         except json.JSONDecodeError as e:
-            print(f"⚠️ JSON parsing failed for food analysis: {e}")
+            print(f"[!] JSON parsing failed for food analysis: {e}")
             print(f"Raw response: {response.text}")
             
             # Return a basic response
@@ -705,11 +705,11 @@ def analyze_food_with_gemini(image_bytes):
             
     except Exception as e:
         error_str = str(e)
-        print(f"❌ Gemini AI food analysis error: {error_str}")
+        print(f"[X] Gemini AI food analysis error: {error_str}")
         
         # Check if this is a rate limit error - fall back to demo data
         if '429' in error_str or 'quota' in error_str.lower() or 'rate' in error_str.lower():
-            print("⚠️ Rate limit hit - falling back to demo mode")
+            print("[!] Rate limit hit - falling back to demo mode")
             import random
             demo_foods = [
                 {

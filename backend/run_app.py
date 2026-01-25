@@ -3,6 +3,13 @@
 import sys
 import os
 
+# Load environment variables from .env file
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass  # python-dotenv not installed, will use system env vars
+
 # Add the backend directory to Python path
 sys.path.append(os.path.join(os.path.dirname(__file__), 'src', 'backend'))
 

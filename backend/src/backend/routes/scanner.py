@@ -146,7 +146,7 @@ def scan_prescription(current_user):
         return jsonify(result)
         
     except Exception as e:
-        print(f"❌ Prescription scan failed: {str(e)}")
+        print(f"[X] Prescription scan failed: {str(e)}")
         return jsonify({'error': f'Prescription scan failed: {str(e)}'}), 500
 
 
@@ -154,12 +154,12 @@ def scan_prescription(current_user):
 @token_required
 def scan_food(current_user):
     """Scan food and get detailed nutrition information using AI"""
-    print(f"🍎 Food scan request from user: {current_user.email}")
+    print(f"[FOOD] Food scan request from user: {current_user.email}")
     
     data = request.get_json()
     
     if not data or not data.get('image'):
-        print("❌ No image data provided")
+        print("[X] No image data provided")
         return jsonify({'error': 'Image data required'}), 400
     
     try:
@@ -169,25 +169,26 @@ def scan_food(current_user):
             image_data = image_data.split(',')[1]
         
         image_bytes = base64.b64decode(image_data)
-        print(f"📷 Image decoded, size: {len(image_bytes)} bytes")
+        print(f"[IMG] Image decoded, size: {len(image_bytes)} bytes")
         
         # Validate image
         try:
             img = Image.open(io.BytesIO(image_bytes))
             img.verify()
-            print(f"✅ Image validated: {img.format} {img.size if hasattr(img, 'size') else 'unknown size'}")
+            print(f"[OK] Image validated: {img.format} {img.size if hasattr(img, 'size') else 'unknown size'}")
         except Exception as e:
-            print(f"❌ Invalid image format: {e}")
+            print(f"[X] Invalid image format: {e}")
             return jsonify({'error': 'Invalid image format'}), 400
         
         # Analyze food with AI
-        print("🍽️ Starting food nutrition analysis...")
+        print("[AI] Starting food nutrition analysis...")
         result = analyze_food_with_gemini(image_bytes)
-        print(f"📊 Analysis complete: {result.get('food', {}).get('food_name', 'Unknown')}")
+        print(f"[*] Analysis complete: {result.get('food', {}).get('food_name', 'Unknown')}")
         
-        print(f"📤 Returning result: {result}")
+        print(f"[OUT] Returning result: {result}")
         return jsonify(result)
         
     except Exception as e:
-        print(f"❌ Food scan failed: {str(e)}")
+        print(f"[X] Food scan failed: {str(e)}")
         return jsonify({'error': f'Food scan failed: {str(e)}'}), 500
+
