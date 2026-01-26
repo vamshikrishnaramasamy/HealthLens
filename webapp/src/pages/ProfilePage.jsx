@@ -142,7 +142,7 @@ export default function ProfilePage() {
             {/* Profile Card */}
             <div className={`card ${darkMode ? 'bg-gray-800' : 'bg-white'}`}>
                 <div className="flex items-center gap-4 mb-6">
-                    <div className="w-16 h-16 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-2xl font-bold text-white shadow-lg">
+                    <div className="w-16 h-16 rounded-full bg-gradient-to-br from-teal-500 to-cyan-500 flex items-center justify-center text-2xl font-bold text-white shadow-lg">
                         {profile?.name?.charAt(0).toUpperCase()}
                     </div>
                     <div className="flex-1">
@@ -163,17 +163,17 @@ export default function ProfilePage() {
                                     placeholder="Email"
                                 />
                                 <div className="flex gap-2">
-                                    <button onClick={handleUpdateProfile} className="px-3 py-1 bg-green-500 text-white rounded-lg text-sm">Save</button>
-                                    <button onClick={() => setIsEditing(false)} className="px-3 py-1 bg-gray-500 text-white rounded-lg text-sm">Cancel</button>
+                                    <button onClick={handleUpdateProfile} className="px-3 py-1 bg-teal-500 text-white rounded-lg text-sm">Save</button>
+                                    <button onClick={() => setIsEditing(false)} className="px-3 py-1 bg-slate-500 text-white rounded-lg text-sm">Cancel</button>
                                 </div>
                             </div>
                         ) : (
                             <>
-                                <h2 className={`text-xl font-bold ${darkMode ? 'text-gray-100' : 'text-gray-900'}`}>{profile?.name}</h2>
-                                <p className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{profile?.email}</p>
+                                <h2 className={`text-xl font-bold ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>{profile?.name}</h2>
+                                <p className={`text-sm ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>{profile?.email}</p>
                                 <button
                                     onClick={() => setIsEditing(true)}
-                                    className="text-purple-500 text-xs font-medium mt-1 hover:underline"
+                                    className="text-teal-500 text-xs font-medium mt-1 hover:underline"
                                 >
                                     Edit Profile
                                 </button>
@@ -183,29 +183,29 @@ export default function ProfilePage() {
                 </div>
 
                 {/* Family Access Code */}
-                <div className={`p-4 rounded-2xl border ${darkMode ? 'border-gray-700 bg-gray-700/30' : 'border-purple-100 bg-purple-50'}`}>
+                <div className={`p-4 rounded-2xl border ${darkMode ? 'border-slate-700 bg-slate-700/30' : 'border-teal-100 bg-teal-50'}`}>
                     <div className="flex items-center gap-2 mb-2">
-                        <Users className="w-5 h-5 text-purple-500" />
-                        <h3 className={`font-semibold ${darkMode ? 'text-gray-200' : 'text-gray-800'}`}>Family Access Code</h3>
+                        <Users className="w-5 h-5 text-teal-600 dark:text-teal-400" />
+                        <h3 className={`font-semibold ${darkMode ? 'text-slate-200' : 'text-slate-800'}`}>Family Access Code</h3>
                     </div>
-                    <p className={`text-xs mb-4 ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>
+                    <p className={`text-xs mb-4 ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                         Share this code with family members so they can add you to their network.
                     </p>
 
                     <div className="flex items-center gap-3">
                         {profile?.access_code ? (
-                            <div className={`flex-1 text-center py-3 text-2xl font-mono font-bold tracking-widest rounded-xl border-2 border-dashed ${darkMode ? 'border-purple-500/50 bg-gray-800' : 'border-purple-300 bg-white'}`}>
+                            <div className={`flex-1 text-center py-3 text-2xl font-mono font-bold tracking-widest rounded-xl border-dashed border-2 ${darkMode ? 'border-teal-500/50 bg-slate-800 text-teal-400' : 'border-teal-300 bg-white text-teal-700'}`}>
                                 {profile.access_code}
                             </div>
                         ) : (
-                            <div className={`flex-1 text-center py-3 text-sm italic ${darkMode ? 'text-gray-500' : 'text-gray-400'}`}>
+                            <div className={`flex-1 text-center py-3 text-sm italic ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>
                                 No active code
                             </div>
                         )}
                         <button
                             onClick={handleGenerateCode}
                             disabled={generatingCode}
-                            className="p-3 bg-purple-500 text-white rounded-xl hover:bg-purple-600 transition-colors disabled:opacity-50"
+                            className="p-3 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-colors disabled:opacity-50 shadow-sm"
                         >
                             <RefreshCw className={`w-6 h-6 ${generatingCode ? 'animate-spin' : ''}`} />
                         </button>

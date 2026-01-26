@@ -74,30 +74,23 @@ def create_app():
         })
     
     # Serve static files
-    @app.route('/')
-    def serve_index():
-        website_dir = os.path.join(project_root, 'website')
-        return send_from_directory(website_dir, 'index.html')
+    # Serve static files from React build (webapp/dist)
+    @app.route('/', defaults={'path': ''})
+    @app.route('/<path:path>')
+    def serve_react_app(path):
+        # Do not handle API routes - let them return 404 if not found
+        if path.startswith('api/'):
+            return jsonify({'error': 'API endpoint not found'}), 404
 
-    @app.route('/dashboard')
-    def serve_dashboard():
-        website_dir = os.path.join(project_root, 'website')
-        return send_from_directory(website_dir, 'dashboard.html')
+        dist_dir = os.path.join(project_root, 'webapp', 'dist')
+        
+        # If the path exists in the dist directory, serve it (e.g. assets/...)
+        if path and os.path.exists(os.path.join(dist_dir, path)):
+            return send_from_directory(dist_dir, path)
+            
+        # Otherwise, for SPA routes (login, dashboard, etc.), serve index.html
+        return send_from_directory(dist_dir, 'index.html')
 
-    @app.route('/verified.html')
-    def serve_verified():
-        website_dir = os.path.join(project_root, 'website')
-        return send_from_directory(website_dir, 'verified.html')
-    
-    @app.route('/manifest.json')
-    def serve_manifest():
-        website_dir = os.path.join(project_root, 'website')
-        return send_from_directory(website_dir, 'manifest.json')
-    
-    @app.route('/favicon.ico')
-    def favicon():
-        """Serve favicon - prevents 404 error"""
-        return '', 204  # No content
     
     # Create database tables
     with app.app_context():
